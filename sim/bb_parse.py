@@ -10,6 +10,9 @@
 #  열: t(ms, 정지 시각 = 0) · 생값 좌/우/가운데 · 정규화(%) · 조향(−=좌) · 파워 · 상태 · 요레이트(°/s, +=좌회전)
 #  상태: 선=라인 보임(제어) 앞=가운데가 최근 검정 흰=좌우 둘 다 흰 뱅=이탈 뱅킹 중
 #        기억 L/R = 마지막으로 라인을 본 쪽, 뱅킹 L/R = 뱅킹 방향, 예=코너 예고, 코=코너 회전 고정
+#  elf/elf_edge.py(머리줄 끝 'edge', 가운데 센서로 라인 오른쪽 가장자리 따라가기)는 상태 비트가 다름:
+#        선=라인 보임 · 놓=세 센서 모두 흰색 · 회L/R=제자리 회전 · 곧=곧게(끊긴 선, 코너 지나가기) · 흘=가장자리에서
+#        흘러 나가 기억 쪽으로 조향 · 교=교차로(모두 검정 → 곧게) · 기억 L/R = 놓쳤을 때 돌 쪽
 # =====================================================================
 import argparse
 import sys
@@ -27,7 +30,8 @@ def parse(text):
         if line.startswith("BB,"):
             p = line.split(",")
             hdr = dict(ms=int(p[1]), n=int(p[2]), w=int(p[3]), value=[int(x) for x in p[4:10]],
-                       newest_first=len(p) > 10 and p[10] == "new")
+                       newest_first=len(p) > 10 and p[10] == "new", edge=len(p) > 11 and p[11] == "edge",
+                       ml=len(p) > 12 and p[12] == "ml")
             data, inside = "", True
         elif line.startswith("BBD,") and hdr:
             data += line[4:]
@@ -68,6 +72,16 @@ def decode(hdr, rows):
     out = []
     for t, r in zip(times(hdr, rows), rows):
         f = r[5]
+        if hdr.get("edge"):
+            # elf_edge: 1 선 · 4 놓침 · 8 제자리 회전 · 16|32 기억 오른쪽 · 64 교차로 · 128 곧게
+            out.append(dict(t=t, rL=r[0], rR=r[1], rF=r[2],
+                            nL=norm(r[0], wL, bL), nR=norm(r[1], wR, bR), nF=norm(r[2], wF, bF),
+                            steer=r[3] - 128, power=r[4], online=bool(f & 1), ahead=False,
+                            white=bool(f & 4), bank=bool(f & 8), side="R" if f & 16 else "L",
+                            bdir="R" if f & 16 else "L", armed=False, corner=False, cross=bool(f & 64),
+                            straight=bool(f & 128), drift=bool(f & 4) and not f & (8 | 128), edge=True,
+                            ml=bool(hdr.get("ml")), yaw=(r[6] - 128) * 8))
+            continue
         out.append(dict(t=t, rL=r[0], rR=r[1], rF=r[2],
                         nL=norm(r[0], wL, bL), nR=norm(r[1], wR, bR), nF=norm(r[2], wF, bF),
                         steer=r[3] - 128, power=r[4], online=bool(f & 1), ahead=bool(f & 2),
@@ -78,6 +92,15 @@ def decode(hdr, rows):
 
 
 def fmt(d):
+    if d.get("edge"):
+        st = "".join([("선" if d["online"] else "  "), ("놓" if d["white"] else "  "), ("회" + d["bdir"] if d["bank"] else "   "),
+                      ("곧" if d["straight"] else "  "), ("흘" if d["drift"] else "  "), ("교" if d["cross"] else "  ")])
+        if d.get("ml"):     # elf_best_ml: 세 번째 값은 Maker Line 전압 ÷ 20 (밝기가 아님)
+            mv = d["rF"] * 20
+            return "%6d  %3d %3d ML%5d e%+6.1f | %3d%% %3d%% | 조향 %+4d 파워 %3d | %s 기억%s | 요 %+5d" % (
+                d["t"], d["rL"], d["rR"], mv, (mv - 2735) * 40 / 3610, d["nL"], d["nR"], d["steer"], d["power"], st, d["side"], d["yaw"])
+        return "%6d  %3d %3d %3d | %3d%% %3d%% %3d%% | 조향 %+4d 파워 %3d | %s 기억%s | 요 %+5d" % (
+            d["t"], d["rL"], d["rR"], d["rF"], d["nL"], d["nR"], d["nF"], d["steer"], d["power"], st, d["side"], d["yaw"])
     st = "".join([("선" if d["online"] else "  "), ("앞" if d["ahead"] else "  "), ("흰" if d["white"] else "  "),
                   ("뱅" + d["bdir"] if d["bank"] else "   "), ("예" if d["armed"] else "  "), ("코" if d.get("corner") else "  ")])
     return "%6d  %3d %3d %3d | %3d%% %3d%% %3d%% | 조향 %+4d 파워 %3d | %s 기억%s | 요 %+5d" % (
@@ -88,7 +111,7 @@ def events(rows):
     """상태가 바뀌는 순간 + 핵심 진단."""
     out, prev = [], None
     for d in rows:
-        key = (d["online"], d["white"], d["bank"], d["bdir"] if d["bank"] else "", d["side"])
+        key = (d["online"], d["white"], d["bank"], d["bdir"] if d["bank"] else "", d["side"], d.get("straight"), d.get("cross"))
         if key != prev:
             out.append(d)
         prev = key

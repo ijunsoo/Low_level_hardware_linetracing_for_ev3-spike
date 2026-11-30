@@ -29,7 +29,9 @@ EXPECT = {
     "spike_simple": ((3.9, 4.8), None),
     "spike_drivebase": ((4.4, 5.4), None),
     "ev3_simple": ((3.9, 4.8), None),
+    "elf_best": (None, None),             # Robotex LFE 연습장 + 장애물: 아직 기본 월드에서 늘 완주하지는 않음 → 오류 없이 도는지만
 }
+LIMIT_S = {"elf_best": 90.0}              # 기본 40초보다 긴 경기장
 WORLDS = 8
 
 
@@ -49,7 +51,7 @@ def job(args):
     pid, k = args
     src, profile, track = program(pid)
     with contextlib.redirect_stdout(io.StringIO()):
-        out = runner.run_program(src, json.dumps(profile), json.dumps(track), lost=450.0, limit=40.0,
+        out = runner.run_program(src, json.dumps(profile), json.dumps(track), lost=450.0, limit=LIMIT_S.get(pid, 40.0),
                                  world=k, stream=False)
     return pid, k, out["result"], out["error"]
 
@@ -71,10 +73,16 @@ def main():
         res = pool.map(job, jobs, chunksize=1)
     bad = 0
     for pid in menu:
-        (lo, hi), need = EXPECT[pid]
+        span, need = EXPECT[pid]
         _, _, r, err = next(x for x in res if x[0] == pid and x[1] < 0)
-        ok = r["reason"] == "finish" and lo <= r["time_s"] <= hi and not err
-        line = "%-16s ▶ %-7s %5.2f s (expect finish in %.1f–%.1f s)" % (pid, r["reason"], r["time_s"], lo, hi)
+        if span is None:                  # 완주 시간은 안 봄: 오류 없이 돌기만 하면 됨
+            ok = not err
+            line = "%-16s ▶ %-7s %5.2f s (progress %.0f mm, no time expected)" % (pid, r["reason"], r["time_s"],
+                                                                                r.get("progress_mm", 0.0))
+        else:
+            lo, hi = span
+            ok = r["reason"] == "finish" and lo <= r["time_s"] <= hi and not err
+            line = "%-16s ▶ %-7s %5.2f s (expect finish in %.1f–%.1f s)" % (pid, r["reason"], r["time_s"], lo, hi)
         ws = [x for x in res if x[0] == pid and x[1] >= 0]
         if ws:
             fin = sum(x[2]["reason"] == "finish" for x in ws)

@@ -1,0 +1,787 @@
+{
+ "format": "lfsim-robot-mesh",
+ "version": 1,
+ "name": "track136",
+ "label": "SPIKE line robot, 24T:12T, wheel track 136 mm (docs/assembly)",
+ "bin": "robot_track136.bin.gz",
+ "layout": "bin = gzip of byte blocks. groups[].pos = [byte offset, vertex count n]: 3 streams (x, y, z), each 4 byte planes of n bytes (uint32 little-endian split by byte), value = zigzag(delta to the previous vertex) in units of quant_mm. groups[].idx = [byte offset, triangle count m]: 3 streams a, b, c the same way; triangle k = (i, i + b[k], i + c[k]) with i = a[0] + ... + a[k]",
+ "source": "docs/assembly/Spike_linebot_24T_12T_track136.ldr",
+ "generator": "web/tools/make_robot_mesh.py",
+ "ldraw_lod": "8",
+ "frame": "mm; x forward (sensors), y left, z up; origin = drive-axle midpoint on the floor",
+ "quant_mm": 0.25,
+ "dims": {
+  "wheel_track_mm": 136.14,
+  "wheel_diameter_mm": 81.6,
+  "wheel_width_mm": 14.0,
+  "sensors_mm": [
+   [
+    164.0,
+    23.9,
+    4.7
+   ],
+   [
+    164.0,
+    -0.1,
+    4.7
+   ],
+   [
+    164.0,
+    -24.1,
+    4.7
+   ]
+  ],
+  "body_mm": [
+   179.6,
+   40.7,
+   92.0
+  ],
+  "height_mm": 81.5,
+  "bbox_mm": [
+   [
+    -40.7,
+    -92.0,
+    -0.0
+   ],
+   [
+    179.6,
+    92.0,
+    81.5
+   ]
+  ],
+  "lowest_parts_mm": [
+   [
+    -0.02,
+    "55889.dat",
+    "Wheel 12 x 18 Smooth"
+   ],
+   [
+    0.0,
+    "2902.dat",
+    "Tyre 17/ 70 x 62 Motorcycle Offroad"
+   ],
+   [
+    0.0,
+    "2902.dat",
+    "Tyre 17/ 70 x 62 Motorcycle Offroad"
+   ],
+   [
+    4.33,
+    "32062.dat",
+    "Technic Axle  2 Notched"
+   ]
+  ]
+ },
+ "pins": "8-sided proxies",
+ "parts": 144,
+ "dropped": [
+  "55422c01.dat"
+ ],
+ "triangles": 123593,
+ "spinners": [
+  {
+   "name": "wheel_R",
+   "source": "R",
+   "centre": [
+    0.0,
+    -68.068,
+    40.731
+   ],
+   "axis": [
+    0,
+    1,
+    0
+   ],
+   "scale": 0.02451,
+   "radius_mm": 40.799,
+   "ratio": 1.0,
+   "parts": [
+    "2825.dat",
+    "2902.dat",
+    "2903.dat",
+    "32123a.dat",
+    "32270.dat",
+    "4185.dat",
+    "43093.dat",
+    "55013.dat"
+   ]
+  },
+  {
+   "name": "wheel_L",
+   "source": "L",
+   "centre": [
+    0.0,
+    68.068,
+    40.731
+   ],
+   "axis": [
+    0,
+    1,
+    0
+   ],
+   "scale": 0.02451,
+   "radius_mm": 40.799,
+   "ratio": 1.0,
+   "parts": [
+    "2825.dat",
+    "2902.dat",
+    "2903.dat",
+    "32123a.dat",
+    "32270.dat",
+    "4185.dat",
+    "43093.dat",
+    "55013.dat"
+   ]
+  },
+  {
+   "name": "gear_R",
+   "source": "R",
+   "centre": [
+    -8.04,
+    -39.657,
+    24.731
+   ],
+   "axis": [
+    0,
+    1,
+    0
+   ],
+   "scale": -0.012255,
+   "radius_mm": 40.799,
+   "ratio": -0.5,
+   "parts": [
+    "3648b.dat",
+    "4519.dat"
+   ]
+  },
+  {
+   "name": "gear_L",
+   "source": "L",
+   "centre": [
+    -8.01,
+    39.663,
+    24.731
+   ],
+   "axis": [
+    0,
+    1,
+    0
+   ],
+   "scale": -0.012255,
+   "radius_mm": 40.799,
+   "ratio": -0.5,
+   "parts": [
+    "3648b.dat",
+    "4519.dat"
+   ]
+  },
+  {
+   "name": "support",
+   "source": "C",
+   "centre": [
+    143.975,
+    -0.944,
+    8.731
+   ],
+   "axis": [
+    0,
+    1,
+    0
+   ],
+   "scale": 0.114286,
+   "radius_mm": 8.75,
+   "ratio": 1.0,
+   "parts": [
+    "55889.dat"
+   ]
+  }
+ ],
+ "groups": [
+  {
+   "spinner": -1,
+   "colour": 0,
+   "rgb": "#05131D",
+   "alpha": 1.0,
+   "material": "",
+   "vertices": 11789,
+   "triangles": 19893,
+   "pos": [
+    0,
+    11789
+   ],
+   "idx": [
+    141468,
+    19893
+   ]
+  },
+  {
+   "spinner": -1,
+   "colour": 1,
+   "rgb": "#0055BF",
+   "alpha": 1.0,
+   "material": "",
+   "vertices": 360,
+   "triangles": 640,
+   "pos": [
+    380184,
+    360
+   ],
+   "idx": [
+    384504,
+    640
+   ]
+  },
+  {
+   "spinner": -1,
+   "colour": 4,
+   "rgb": "#C91A09",
+   "alpha": 1.0,
+   "material": "",
+   "vertices": 8408,
+   "triangles": 14332,
+   "pos": [
+    392184,
+    8408
+   ],
+   "idx": [
+    493080,
+    14332
+   ]
+  },
+  {
+   "spinner": -1,
+   "colour": 9,
+   "rgb": "#B4D2E3",
+   "alpha": 1.0,
+   "material": "",
+   "vertices": 24,
+   "triangles": 30,
+   "pos": [
+    665064,
+    24
+   ],
+   "idx": [
+    665352,
+    30
+   ]
+  },
+  {
+   "spinner": -1,
+   "colour": 10,
+   "rgb": "#4B9F4A",
+   "alpha": 1.0,
+   "material": "",
+   "vertices": 24,
+   "triangles": 30,
+   "pos": [
+    665712,
+    24
+   ],
+   "idx": [
+    666000,
+    30
+   ]
+  },
+  {
+   "spinner": -1,
+   "colour": 14,
+   "rgb": "#F2CD37",
+   "alpha": 1.0,
+   "material": "",
+   "vertices": 6556,
+   "triangles": 11401,
+   "pos": [
+    666360,
+    6556
+   ],
+   "idx": [
+    745032,
+    11401
+   ]
+  },
+  {
+   "spinner": -1,
+   "colour": 15,
+   "rgb": "#FFFFFF",
+   "alpha": 1.0,
+   "material": "",
+   "vertices": 8038,
+   "triangles": 13697,
+   "pos": [
+    881844,
+    8038
+   ],
+   "idx": [
+    978300,
+    13697
+   ]
+  },
+  {
+   "spinner": -1,
+   "colour": 19,
+   "rgb": "#E4CD9E",
+   "alpha": 1.0,
+   "material": "",
+   "vertices": 36,
+   "triangles": 64,
+   "pos": [
+    1142664,
+    36
+   ],
+   "idx": [
+    1143096,
+    64
+   ]
+  },
+  {
+   "spinner": -1,
+   "colour": 26,
+   "rgb": "#923978",
+   "alpha": 1.0,
+   "material": "",
+   "vertices": 5500,
+   "triangles": 9480,
+   "pos": [
+    1143864,
+    5500
+   ],
+   "idx": [
+    1209864,
+    9480
+   ]
+  },
+  {
+   "spinner": -1,
+   "colour": 47,
+   "rgb": "#FCFCFC",
+   "alpha": 0.502,
+   "material": "",
+   "vertices": 260,
+   "triangles": 432,
+   "pos": [
+    1323624,
+    260
+   ],
+   "idx": [
+    1326744,
+    432
+   ]
+  },
+  {
+   "spinner": -1,
+   "colour": 71,
+   "rgb": "#A0A5A9",
+   "alpha": 1.0,
+   "material": "",
+   "vertices": 3188,
+   "triangles": 5612,
+   "pos": [
+    1331928,
+    3188
+   ],
+   "idx": [
+    1370184,
+    5612
+   ]
+  },
+  {
+   "spinner": -1,
+   "colour": 72,
+   "rgb": "#6C6E68",
+   "alpha": 1.0,
+   "material": "",
+   "vertices": 124,
+   "triangles": 120,
+   "pos": [
+    1437528,
+    124
+   ],
+   "idx": [
+    1439016,
+    120
+   ]
+  },
+  {
+   "spinner": -1,
+   "colour": 322,
+   "rgb": "#3EC2DD",
+   "alpha": 1.0,
+   "material": "",
+   "vertices": 7219,
+   "triangles": 11816,
+   "pos": [
+    1440456,
+    7219
+   ],
+   "idx": [
+    1527084,
+    11816
+   ]
+  },
+  {
+   "spinner": -1,
+   "colour": 334,
+   "rgb": "#BBA53D",
+   "alpha": 1.0,
+   "material": "metal",
+   "vertices": 1336,
+   "triangles": 1876,
+   "pos": [
+    1668876,
+    1336
+   ],
+   "idx": [
+    1684908,
+    1876
+   ]
+  },
+  {
+   "spinner": -1,
+   "colour": 494,
+   "rgb": "#D0D0D0",
+   "alpha": 1.0,
+   "material": "metal",
+   "vertices": 972,
+   "triangles": 1530,
+   "pos": [
+    1707420,
+    972
+   ],
+   "idx": [
+    1719084,
+    1530
+   ]
+  },
+  {
+   "spinner": -1,
+   "colour": 511,
+   "rgb": "#FAFAFA",
+   "alpha": 1.0,
+   "material": "rubber",
+   "vertices": 168,
+   "triangles": 228,
+   "pos": [
+    1737444,
+    168
+   ],
+   "idx": [
+    1739460,
+    228
+   ]
+  },
+  {
+   "spinner": 0,
+   "colour": 0,
+   "rgb": "#05131D",
+   "alpha": 1.0,
+   "material": "",
+   "vertices": 2940,
+   "triangles": 5460,
+   "pos": [
+    1742196,
+    2940
+   ],
+   "idx": [
+    1777476,
+    5460
+   ]
+  },
+  {
+   "spinner": 0,
+   "colour": 1,
+   "rgb": "#0055BF",
+   "alpha": 1.0,
+   "material": "",
+   "vertices": 36,
+   "triangles": 64,
+   "pos": [
+    1842996,
+    36
+   ],
+   "idx": [
+    1843428,
+    64
+   ]
+  },
+  {
+   "spinner": 0,
+   "colour": 14,
+   "rgb": "#F2CD37",
+   "alpha": 1.0,
+   "material": "",
+   "vertices": 448,
+   "triangles": 800,
+   "pos": [
+    1844196,
+    448
+   ],
+   "idx": [
+    1849572,
+    800
+   ]
+  },
+  {
+   "spinner": 0,
+   "colour": 15,
+   "rgb": "#FFFFFF",
+   "alpha": 1.0,
+   "material": "",
+   "vertices": 2924,
+   "triangles": 5608,
+   "pos": [
+    1859172,
+    2924
+   ],
+   "idx": [
+    1894260,
+    5608
+   ]
+  },
+  {
+   "spinner": 0,
+   "colour": 71,
+   "rgb": "#A0A5A9",
+   "alpha": 1.0,
+   "material": "",
+   "vertices": 940,
+   "triangles": 1644,
+   "pos": [
+    1961556,
+    940
+   ],
+   "idx": [
+    1972836,
+    1644
+   ]
+  },
+  {
+   "spinner": 0,
+   "colour": 72,
+   "rgb": "#6C6E68",
+   "alpha": 1.0,
+   "material": "",
+   "vertices": 51,
+   "triangles": 96,
+   "pos": [
+    1992564,
+    51
+   ],
+   "idx": [
+    1993176,
+    96
+   ]
+  },
+  {
+   "spinner": 1,
+   "colour": 0,
+   "rgb": "#05131D",
+   "alpha": 1.0,
+   "material": "",
+   "vertices": 2944,
+   "triangles": 5464,
+   "pos": [
+    1994328,
+    2944
+   ],
+   "idx": [
+    2029656,
+    5464
+   ]
+  },
+  {
+   "spinner": 1,
+   "colour": 1,
+   "rgb": "#0055BF",
+   "alpha": 1.0,
+   "material": "",
+   "vertices": 36,
+   "triangles": 64,
+   "pos": [
+    2095224,
+    36
+   ],
+   "idx": [
+    2095656,
+    64
+   ]
+  },
+  {
+   "spinner": 1,
+   "colour": 14,
+   "rgb": "#F2CD37",
+   "alpha": 1.0,
+   "material": "",
+   "vertices": 448,
+   "triangles": 800,
+   "pos": [
+    2096424,
+    448
+   ],
+   "idx": [
+    2101800,
+    800
+   ]
+  },
+  {
+   "spinner": 1,
+   "colour": 15,
+   "rgb": "#FFFFFF",
+   "alpha": 1.0,
+   "material": "",
+   "vertices": 2924,
+   "triangles": 5608,
+   "pos": [
+    2111400,
+    2924
+   ],
+   "idx": [
+    2146488,
+    5608
+   ]
+  },
+  {
+   "spinner": 1,
+   "colour": 71,
+   "rgb": "#A0A5A9",
+   "alpha": 1.0,
+   "material": "",
+   "vertices": 940,
+   "triangles": 1644,
+   "pos": [
+    2213784,
+    940
+   ],
+   "idx": [
+    2225064,
+    1644
+   ]
+  },
+  {
+   "spinner": 1,
+   "colour": 72,
+   "rgb": "#6C6E68",
+   "alpha": 1.0,
+   "material": "",
+   "vertices": 51,
+   "triangles": 96,
+   "pos": [
+    2244792,
+    51
+   ],
+   "idx": [
+    2245404,
+    96
+   ]
+  },
+  {
+   "spinner": 2,
+   "colour": 14,
+   "rgb": "#F2CD37",
+   "alpha": 1.0,
+   "material": "",
+   "vertices": 34,
+   "triangles": 64,
+   "pos": [
+    2246556,
+    34
+   ],
+   "idx": [
+    2246964,
+    64
+   ]
+  },
+  {
+   "spinner": 2,
+   "colour": 72,
+   "rgb": "#6C6E68",
+   "alpha": 1.0,
+   "material": "",
+   "vertices": 1156,
+   "triangles": 2120,
+   "pos": [
+    2247732,
+    1156
+   ],
+   "idx": [
+    2261604,
+    2120
+   ]
+  },
+  {
+   "spinner": 3,
+   "colour": 14,
+   "rgb": "#F2CD37",
+   "alpha": 1.0,
+   "material": "",
+   "vertices": 34,
+   "triangles": 64,
+   "pos": [
+    2287044,
+    34
+   ],
+   "idx": [
+    2287452,
+    64
+   ]
+  },
+  {
+   "spinner": 3,
+   "colour": 72,
+   "rgb": "#6C6E68",
+   "alpha": 1.0,
+   "material": "",
+   "vertices": 1156,
+   "triangles": 2120,
+   "pos": [
+    2288220,
+    1156
+   ],
+   "idx": [
+    2302092,
+    2120
+   ]
+  },
+  {
+   "spinner": 4,
+   "colour": 0,
+   "rgb": "#05131D",
+   "alpha": 1.0,
+   "material": "",
+   "vertices": 376,
+   "triangles": 696,
+   "pos": [
+    2327532,
+    376
+   ],
+   "idx": [
+    2332044,
+    696
+   ]
+  }
+ ],
+ "ldraw_to_robot": {
+  "origin_ldu": [
+   81.3286,
+   -6.5786,
+   -3.3956
+  ],
+  "rows": [
+   [
+    0.000368,
+    0.0,
+    -1.0
+   ],
+   [
+    1.0,
+    0.0,
+    0.000368
+   ],
+   [
+    0.0,
+    -1.0,
+    0.0
+   ]
+  ],
+  "scale": 0.4
+ }
+}

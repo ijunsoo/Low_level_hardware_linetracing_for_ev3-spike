@@ -6,7 +6,7 @@ const view = $("view"), vctx = view.getContext("2d");
 const chart = $("chart"), cctx = chart.getContext("2d");
 
 const PROFILE_MAIN = ["spike_3s_geo2", "spike_3s_geo2_15x", "spike_3s_geo2x", "ev3_3s_geo"];
-const TRACK_ORDER = ["easy", "main", "hard", "rightangle", "photo@1.3", "photo", "mrc", "mrc_real"];
+const TRACK_ORDER = ["easy", "main", "hard", "rightangle", "photo@1.3", "photo", "mrc", "mrc_real", "elf", "elf_obst"];
 const LEVELS = ["easy", "medium", "hard"];
 const LIGHT = { RED: "#ff3b30", GREEN: "#34c759", YELLOW: "#ffcc00", ORANGE: "#ff9500", BLUE: "#0a84ff", VIOLET: "#af52de",
   MAGENTA: "#ff2d92", CYAN: "#32d2f0", WHITE: "#ffffff" };
@@ -21,6 +21,7 @@ let frames = new Float32Array(0), nRows = 0, cols = 10;
 let result = null, lights = [], worlds = [], evalBase = null;   // evalBase: the default world of ▶ Run
 let runInputs = null, version = {};     // what the shown results were run with, and the simulator's commit (export)
 let playT = 0, playing = false, lastTs = 0;
+let v3 = null, show3d = false, v3Loading = null;   // 3D view (view3d.js), loaded on first use
 
 // ---------------------------------------------------------------- saved robots and arenas (this browser)
 function loadStore(key) { try { return JSON.parse(localStorage.getItem(key) || "{}") || {}; } catch (e) { return {}; } }
@@ -47,7 +48,7 @@ function robotGeom(v) {
   else if (v.startsWith("p:")) { f = fieldsCache[v.slice(2)]; if (!f && ready) requestFields(v.slice(2)); }
   if (!f || !f.sensor_pos_mm) return null;
   return { sensors: f.sensor_pos_mm, axle: +f.axle_track_mm, wheel: +f.wheel_diameter_mm, white: f.sensor_white, black: f.sensor_black,
-    ports: f.sensor_ports };
+    ports: f.sensor_ports, body: f.body_mm || null };
 }
 const asked = {};
 function requestFields(name) { if (!asked[name]) { asked[name] = 1; worker.postMessage({ type: "fields", name }); } }
@@ -82,7 +83,7 @@ function fillSelects() {
     + PROFILE_MAIN.filter((p) => info.profiles.includes(p)).map((p) => opt("p:" + p, T[lang].profiles[p])).join("") + "</optgroup>"
     + (mine.length ? `<optgroup label="${esc(tr("myRobots"))}">` + mine.map((n) => opt("r:" + n, n)).join("") + "</optgroup>" : "")
     + (others.length ? `<optgroup label="${esc(tr("moreProfiles"))}">` + others.map((p) => opt("p:" + p, p)).join("") + "</optgroup>" : "");
-  const tracks = TRACK_ORDER.filter((t) => t.includes("@") || info.tracks.includes(t));
+  const tracks = TRACK_ORDER.filter((t) => t.includes("@") || info.tracks.includes(t) || (t === "elf_obst" && info.tracks.includes("elf")));
   const myA = Object.keys(arenas).sort();
   $("arenaSel").innerHTML = `<optgroup label="${esc(tr("builtIn"))}">` + tracks.map((t) => opt("t:" + t, T[lang].tracks[t] || t)).join("") + "</optgroup>"
     + `<optgroup label="${esc(tr("randomArenas"))}">` + LEVELS.map((l) => opt("rand:" + l, T[lang].levels[l])).join("") + "</optgroup>"
@@ -135,7 +136,7 @@ function onWorker(e) {
     if (!started) {                     // first start: load and run the default program (not after Stop)
       started = true;
       if (!$("prog").value && programs.length) $("prog").value = programs[0].id;
-      loadProgram($("prog").value, true);
+      if (!(H.firstReady && H.firstReady())) loadProgram($("prog").value, true);   // online.js: a shared setup or room link
     } else requestTrack();
   } else if (m.type === "track") {
     if (m.key && m.key.startsWith("editor")) { if (H.editorTrack) H.editorTrack(m.key, m.image); }
@@ -323,7 +324,8 @@ function makeTrackImage(t) {
     if (d[i]) { const j = i * 4; im.data[j] = rgb[0]; im.data[j + 1] = rgb[1]; im.data[j + 2] = rgb[2]; im.data[j + 3] = 255; }
   }
   g.putImageData(im, 0, 0);
-  return { canvas: c, x0: t.x0, y0: t.y0, res: t.res, w: t.w, h: t.h, start: t.start, end: t.end, heading: t.heading || 0, length: t.length };
+  return { canvas: c, x0: t.x0, y0: t.y0, res: t.res, w: t.w, h: t.h, start: t.start, end: t.end, heading: t.heading || 0, length: t.length,
+    obstacles: t.obstacles || [] };
 }
 function fitTransform(cv, t) {
   // world (mm, y up) → canvas (px, y down), fitting the arena
@@ -340,6 +342,12 @@ function drawArena(g, cv, t, M) {
   g.save();
   g.setTransform(M.a, 0, 0, M.d, M.e, M.f);
   g.drawImage(t.canvas, t.x0, t.y0, t.w * t.res, t.h * t.res);
+  for (const [cx, cy, hl, hw, an] of t.obstacles || []) {      // 장애물 (위에서 본 상자)
+    g.save(); g.translate(cx, cy); g.rotate(an);
+    g.fillStyle = "#b5651d"; g.globalAlpha = 0.85; g.fillRect(-hl, -hw, 2 * hl, 2 * hw);
+    g.globalAlpha = 1; g.strokeStyle = "#5c3310"; g.lineWidth = 4; g.strokeRect(-hl, -hw, 2 * hl, 2 * hw);
+    g.restore();
+  }
   g.fillStyle = "#1f9d55"; g.beginPath(); g.arc(t.start[0], t.start[1], 18, 0, 2 * Math.PI); g.fill();
   g.fillStyle = "#d64535"; g.beginPath(); g.arc(t.end[0], t.end[1], 18, 0, 2 * Math.PI); g.fill();
   g.restore();
@@ -359,9 +367,15 @@ function drawRobotShape(g, M, x, y, h, geom, raws, lightColor, labels) {
   const fwd = Math.max(...fwds), back = Math.min(0, ...fwds);
   const half = geom.axle / 2, wheelR = geom.wheel / 2;
   g.fillStyle = css("--robot"); g.globalAlpha = 0.9;
-  g.fillRect(Math.min(-70, back - 20), -half + 12, Math.max(120, 50 - Math.min(-70, back - 20)), Math.max(20, geom.axle - 24));
-  if (fwd > 40) g.fillRect(40, -16, fwd - 40, 32);
-  g.fillRect(Math.min(...fwds) - 14, Math.min(...lats) - 14, fwd - Math.min(...fwds) + 28, Math.max(...lats) - Math.min(...lats) + 28);
+  if (geom.body && geom.body.length === 3) {
+    // 프로파일에 실제 몸 크기가 있으면 그대로 (바퀴축 앞 끝, 뒤 끝, 반 폭 mm) — 경기장과 같은 비율
+    const bf = +geom.body[0], bb = +geom.body[1], bw = +geom.body[2];
+    g.fillRect(-bb, -bw, bf + bb, 2 * bw);
+  } else {
+    g.fillRect(Math.min(-70, back - 20), -half + 12, Math.max(120, 50 - Math.min(-70, back - 20)), Math.max(20, geom.axle - 24));
+    if (fwd > 40) g.fillRect(40, -16, fwd - 40, 32);
+    g.fillRect(Math.min(...fwds) - 14, Math.min(...lats) - 14, fwd - Math.min(...fwds) + 28, Math.max(...lats) - Math.min(...lats) + 28);
+  }
   g.globalAlpha = 1; g.fillStyle = "#111";
   g.fillRect(-wheelR, half - 6, 2 * wheelR, 18); g.fillRect(-wheelR, -half - 12, 2 * wheelR, 18);
   if (lightColor) { g.fillStyle = lightColor; g.beginPath(); g.arc(-20, 0, 14, 0, 2 * Math.PI); g.fill(); }
@@ -454,8 +468,35 @@ function tick(ts) {
   }
   $("pp").textContent = playing ? "⏸" : "▶";
   $("scrub").value = playT; $("tlabel").textContent = playT.toFixed(2) + " s";
-  draw(); drawChart();
+  draw(); drawChart(); draw3D();
   requestAnimationFrame(tick);
+}
+
+// ---------------------------------------------------------------- 3D view (view3d.js; three.js from the import map in index.html)
+function profileOf(json) { try { const r = JSON.parse(json); return typeof r === "string" ? r : r.base; } catch (e) { return null; } }
+function set3D(on) {
+  show3d = on;
+  $("view").style.display = on ? "none" : "";
+  $("view3d").hidden = !on; $("cam3d").hidden = !on;
+  $("tab2d").classList.toggle("on", !on); $("tab3d").classList.toggle("on", on);
+  if (on && !v3Loading) {
+    v3Loading = import("./view3d.js").then((m) => { v3 = m.createView3D($("view3d"), { assets: "assets3d/" }); })
+      .catch((e) => { v3Loading = null; consoleLine("3D view: " + (e.message || e), "err"); set3D(false); });
+  }
+}
+$("tab2d").addEventListener("click", () => set3D(false));
+$("tab3d").addEventListener("click", () => set3D(true));
+document.querySelectorAll("[data-cam]").forEach((b) => b.addEventListener("click", () => {
+  if (v3) v3.setCamera(b.dataset.cam);
+  document.querySelectorAll("[data-cam]").forEach((x) => x.classList.toggle("on", x === b));
+}));
+function draw3D() {
+  // the same data as the 2D view: arena image, streamed frames, the run's robot (or the selected robot before a run)
+  if (!show3d || !v3) return;
+  v3.setTrack(trackImg);
+  if (runGeom) v3.setRun(frames, { cols, robot: runGeom, profile: profileOf(runInputs ? runInputs.robot : robotJSON()) });
+  else { v3.setRun(null); v3.setRobot(robotGeom(), profileOf(robotJSON())); }
+  v3.seek(playT);
 }
 
 // ---------------------------------------------------------------- start

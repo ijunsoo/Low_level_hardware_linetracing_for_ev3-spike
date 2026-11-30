@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ranking board · line-following challenge</title>
+<style>
+:root{--bg:#f4f4f1;--panel:#fff;--edge:#dcdcd6;--text:#1c1e23;--muted:#666b78;--accent:#2f6fdf;--good:#1f9d55;--gold:#c98a00}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#14161b;--panel:#1c1f26;--edge:#2e323d;--text:#e8eaf0;--muted:#8c92a4;--accent:#5a9cff;--good:#57c785;--gold:#f2b544}}
+:root[data-theme="dark"]{--bg:#14161b;--panel:#1c1f26;--edge:#2e323d;--text:#e8eaf0;--muted:#8c92a4;--accent:#5a9cff;--good:#57c785;--gold:#f2b544}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:18px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Apple SD Gothic Neo","Malgun Gothic",sans-serif}
+main{max-width:1280px;margin:0 auto;padding:24px 16px;display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:20px}
+@media (max-width:860px){main{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--panel);border:1px solid var(--edge);border-radius:14px;padding:18px}
+h1{font-size:30px;margin:0 0 4px}
+.sub{color:var(--muted);margin:0 0 14px}
+table{width:100%;border-collapse:collapse;font-size:22px}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--edge)}
+th{font-size:15px;color:var(--muted);font-weight:600}
+td.n{font-variant-numeric:tabular-nums}
+tr.top1 td{color:var(--gold);font-weight:800}
+tr.new td{animation:flash 2.5s ease-out}
+@keyframes flash{from{background:rgba(47,111,223,.25)}to{background:transparent}}
+.code{font:800 64px/1 ui-monospace,Menlo,Consolas,monospace;letter-spacing:8px;text-align:center;margin:8px 0 4px}
+.join{text-align:center;color:var(--muted);font-size:15px;word-break:break-all}
+#qr{display:flex;justify-content:center;margin:12px 0}
+#qr svg{width:220px;height:220px;background:#fff;border-radius:10px}
+.err{color:#d64535}
+</style>
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
+</head>
+<body>
+<main>
+  <section class="card">
+    <h1 id="title">—</h1>
+    <p class="sub" id="sub"></p>
+    <div id="table"></div>
+  </section>
+  <aside class="card">
+    <div class="join" id="joinLabel"></div>
+    <div class="code" id="code">····</div>
+    <div id="qr"></div>
+    <div class="join" id="url"></div>
+  </aside>
+</main>
+<script>
+"use strict";
+const ko = (navigator.language || "").startsWith("ko") || /[?&]lang=ko/.test(location.search);
+const L = ko ? { sub: "{players}명 참가 · 기록 {runs}개 · 3초마다 갱신", join: "폰으로 QR을 찍거나 방 코드를 입력하세요", rank: "순위",
+  player: "참가자", best: "최고 기록", worlds: "8월드", tries: "시도", none: "아직 기록이 없어요 — 첫 완주를 기다리는 중", noRoom: "방 코드가 없어요 (board.html?room=ABCD)" }
+  : { sub: "{players} players · {runs} records · refreshes every 3 s", join: "Scan the QR code or enter the room code", rank: "#",
+  player: "Player", best: "Best time", worlds: "8 worlds", tries: "Tries", none: "No records yet — waiting for the first finish", noRoom: "No room code (board.html?room=ABCD)" };
+const code = (new URLSearchParams(location.search).get("room") || "").toUpperCase();
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;" })[c]);
+const fill = (s, v) => s.replace(/\{(\w+)\}/g, (_, k) => v[k]);
+let seen = new Map();
+document.getElementById("joinLabel").textContent = L.join;
+if (!code) document.getElementById("title").innerHTML = `<span class="err">${esc(L.noRoom)}</span>`;
+else {
+  const joinUrl = location.origin + location.pathname.replace(/board\.html$/, "") + "?room=" + code;
+  document.getElementById("code").textContent = code;
+  document.getElementById("url").textContent = joinUrl;
+  try { const q = qrcode(0, "M"); q.addData(joinUrl); q.make(); document.getElementById("qr").innerHTML = q.createSvgTag(6, 2); } catch (e) { /* no QR */ }
+  refresh(); setInterval(refresh, 3000);
+}
+async function refresh() {
+  try {
+    const r = await fetch("api/rooms/" + code + "/ranking");
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    const d = await r.json();
+    document.getElementById("title").textContent = d.title;
+    document.getElementById("sub").textContent = fill(L.sub, d);
+    if (!d.rows.length) { document.getElementById("table").innerHTML = `<p class="sub">${esc(L.none)}</p>`; return; }
+    let h = `<table><tr><th>${L.rank}</th><th>${L.player}</th><th>${L.best}</th><th>${L.worlds}</th><th>${L.tries}</th></tr>`;
+    const next = new Map();
+    for (const x of d.rows.slice(0, 12)) {
+      const sig = [x.time_s, x.worlds, x.tries].join("|");
+      next.set(x.nickname, sig);
+      const isNew = seen.size && seen.get(x.nickname) !== sig;
+      const best = x.time_s != null ? x.time_s.toFixed(2) + " s" : x.progress_pct != null ? Math.round(x.progress_pct) + "%" : "–";
+      h += `<tr class="${x.rank === 1 ? "top1" : ""}${isNew ? " new" : ""}"><td class="n">${x.rank || "–"}</td><td>${esc(x.nickname)}</td>`
+        + `<td class="n">${best}</td><td class="n">${x.worlds != null ? x.worlds + "/" + x.worlds_total : "–"}</td><td class="n">${x.tries}</td></tr>`;
+    }
+    seen = next;
+    document.getElementById("table").innerHTML = h + "</table>";
+  } catch (e) { document.getElementById("sub").innerHTML = `<span class="err">${esc(e.message)}</span>`; }
+}
+</script>
+</body>
+</html>

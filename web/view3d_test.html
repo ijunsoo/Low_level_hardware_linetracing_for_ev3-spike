@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>3D view test</title>
+<!-- Standalone test of web/view3d.js: replays a run saved by web/tools/make_sample_run.py (no Pyodide).
+     python -m http.server 8000 --directory web   then   http://localhost:8000/view3d_test.html
+     URL options: ?run=assets3d/sample_run.json &camera=chase|top|orbit &model=auto|simple|wide|track136
+                  &t=2.5 (show that time, paused) &speed=0.5 -->
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/" } }
+</script>
+<style>
+:root{--bg:#f4f4f1;--panel:#fff;--edge:#dcdcd6;--text:#1c1e23;--muted:#666b78;--accent:#2f6fdf}
+@media (prefers-color-scheme:dark){:root{--bg:#14161b;--panel:#1c1f26;--edge:#2e323d;--text:#e8eaf0;--muted:#8c92a4;--accent:#5a9cff}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+main{max-width:1100px;margin:0 auto;padding:16px}
+h1{font-size:18px;margin:0 0 4px}
+p{margin:0 0 10px;color:var(--muted)}
+.card{background:var(--panel);border:1px solid var(--edge);border-radius:10px;padding:12px}
+#view3d{position:relative;width:100%;aspect-ratio:16/10;border-radius:8px;overflow:hidden;background:#dfe3e8}
+.hud{position:absolute;left:10px;top:10px;background:rgba(20,22,28,.72);color:#fff;border-radius:7px;padding:6px 9px;
+  font:12px/1.5 ui-monospace,Menlo,Consolas,monospace;pointer-events:none;white-space:pre}
+.bar{display:flex;gap:8px;align-items:center;margin-top:10px;flex-wrap:wrap}
+.bar input[type=range]{flex:1;min-width:160px}
+button,select{background:none;border:1px solid var(--edge);color:var(--text);border-radius:7px;padding:5px 10px;font:inherit;cursor:pointer}
+button.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.t{font-variant-numeric:tabular-nums;min-width:62px;text-align:right;color:var(--muted)}
+label{color:var(--muted);font-size:13px;display:flex;gap:4px;align-items:center}
+#info{margin-top:10px;font-size:12px;color:var(--muted)}
+#err{color:#d64535}
+</style>
+</head>
+<body>
+<main>
+  <h1>3D view test</h1>
+  <p>A saved simulator run replayed by <code>view3d.js</code>. Drag to orbit (Orbit), wheel to zoom.</p>
+  <div class="card">
+    <div id="view3d"><div class="hud" id="hud" hidden></div></div>
+    <div class="bar">
+      <button id="pp" disabled>▶</button>
+      <select id="speed"><option value="0.25">0.25×</option><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option></select>
+      <input type="range" id="scrub" min="0" max="0" step="0.005" value="0" disabled>
+      <span class="t" id="tlabel">0.00 s</span>
+    </div>
+    <div class="bar">
+      <button data-cam="chase">Chase</button><button data-cam="top">Top</button><button data-cam="orbit">Orbit</button>
+      <label><input type="checkbox" id="follow" checked> follow robot</label>
+      <label>Robot <select id="model"><option value="auto">auto</option><option value="simple">simple</option></select></label>
+    </div>
+    <div id="info"></div>
+    <div id="err"></div>
+  </div>
+</main>
+<script type="module">
+import { createView3D } from "./view3d.js";
+
+const $ = (id) => document.getElementById(id);
+const q = new URLSearchParams(location.search);
+const v3 = createView3D($("view3d"), { camera: q.get("camera") || "chase", model: q.get("model") || "auto" });
+window.v3 = v3;                                      // for debugging from the console
+
+let frames = new Float32Array(0), cols = 10, robot = null, run = null;
+const b64floats = (s) => { const b = atob(s), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return new Float32Array(u.buffer); };
+
+function hud() {
+  const t = v3.time();
+  $("scrub").value = t; $("tlabel").textContent = t.toFixed(2) + " s";
+  $("pp").textContent = v3.playing() ? "⏸" : "▶";
+  const n = Math.floor(frames.length / cols);
+  if (!n) return;
+  let lo = 0, hi = n - 1;
+  while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (frames[mid * cols] <= t) lo = mid; else hi = mid - 1; }
+  const b = lo * cols;
+  $("hud").hidden = false;
+  $("hud").textContent = `t ${frames[b].toFixed(2)} s   L ${frames[b + 4].toFixed(0).padStart(4)}%  R ${frames[b + 5].toFixed(0).padStart(4)}%   ↔ ${frames[b + 3].toFixed(0)} mm`;
+}
+function info() {
+  const i = v3.info(), r = run;
+  const d = i.dims;
+  $("info").textContent = `run: ${r.inputs.program} · ${r.inputs.robot} · ${r.inputs.arena} → ${r.result.reason} ${(+r.result.time_s).toFixed(2)} s · ${i.rows} rows`
+    + ` | robot (sim): wheel track ${robot.axle} mm, wheel ${robot.wheel} mm, sensors ${robot.sensors.map((s) => s.join("/")).join(", ")} mm`
+    + ` | shown: ${i.model}` + (d ? ` (wheel track ${d.wheel_track_mm} mm, wheel ${d.wheel_diameter_mm} mm, sensors ${d.sensors_mm.map((s) => s[0] + "/" + s[1]).join(", ")} mm)` : "");
+}
+
+v3.onTime = hud;
+$("pp").onclick = () => { v3.playing() ? v3.pause() : v3.play(); hud(); };
+$("speed").onchange = () => v3.setSpeed(+$("speed").value);
+$("scrub").oninput = () => { v3.pause(); v3.seek(+$("scrub").value); hud(); };
+document.querySelectorAll("[data-cam]").forEach((b) => b.onclick = () => {
+  v3.setCamera(b.dataset.cam, { follow: $("follow").checked });
+  document.querySelectorAll("[data-cam]").forEach((x) => x.classList.toggle("on", x === b));
+});
+$("follow").onchange = () => v3.setCamera(v3.info().camera, { follow: $("follow").checked });
+$("model").onchange = () => { v3.setModel($("model").value); setTimeout(info, 600); };
+document.querySelector(`[data-cam="${q.get("camera") || "chase"}"]`).classList.add("on");
+
+try {
+  const list = await (await fetch("assets3d/robots.json")).json();
+  for (const m of list) $("model").insertAdjacentHTML("beforeend", `<option value="${m.name}">${m.name}</option>`);
+  if (q.get("model")) $("model").value = q.get("model");
+  run = await (await fetch(q.get("run") || "assets3d/sample_run.json")).json();
+  frames = b64floats(run.frames); cols = run.cols; robot = run.robot;
+  v3.setTrack(run.track);
+  v3.setRun(frames, { cols, robot, profile: run.inputs.robot });
+  await v3.ready;
+  $("scrub").max = v3.duration().toFixed(3); $("scrub").disabled = false; $("pp").disabled = false;
+  if (q.get("speed")) { $("speed").value = q.get("speed"); v3.setSpeed(+q.get("speed")); }
+  if (q.get("t") !== null) v3.seek(+q.get("t")); else v3.play();
+  if (q.get("full")) { $("view3d").style.cssText = "position:fixed;inset:0;z-index:10;aspect-ratio:auto;border-radius:0"; v3.resize(); }
+  if (q.get("orbit")) {
+    // screenshot helper: orbit=azimuth,elevation,distance (degrees from the robot's heading, degrees, mm)
+    const [az, el, dist] = q.get("orbit").split(",").map(Number), T = v3.three, r = T.robot;
+    v3.setCamera("orbit", { follow: true });
+    const a = r.rotation.z + az * Math.PI / 180, e = el * Math.PI / 180;
+    T.controls.target.set(r.position.x + 70 * Math.cos(r.rotation.z), r.position.y + 70 * Math.sin(r.rotation.z), 35);
+    T.camera.position.set(T.controls.target.x + dist * Math.cos(e) * Math.cos(a), T.controls.target.y + dist * Math.cos(e) * Math.sin(a), 35 + dist * Math.sin(e));
+    T.controls.update(); v3.render();
+  }
+  hud(); setTimeout(info, 800);
+  document.body.dataset.ready = "1";
+} catch (e) {
+  $("err").textContent = "Could not load the sample run: " + e.message;
+  console.error(e);
+}
+</script>
+</body>
+</html>

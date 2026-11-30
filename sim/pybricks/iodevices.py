@@ -19,3 +19,20 @@ class PUPDevice:
 
 # EV3(Pybricks v4)의 LUMPDevice = SPIKE의 PUPDevice와 같은 클래스 (센서 모드를 직접 골라 읽음)
 LUMPDevice = PUPDevice
+
+
+class AnalogSensor:
+    """EV3 아날로그 입력. 시뮬에서는 프로파일 maker_line(Cytron Maker Line의 AN)만 재현한다."""
+
+    def __init__(self, port, custom=False):
+        self._port = port.name
+        core.SIM.ml_check(self._port)
+
+    def voltage(self):
+        return core.SIM.ml_voltage()
+
+    def active(self):
+        pass
+
+    def passive(self):
+        pass

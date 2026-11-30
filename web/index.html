@@ -5,6 +5,10 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Pybricks Line-Following Simulator</title>
 <meta name="description" content="Run a LEGO SPIKE Prime or EV3 Pybricks line-following program in your browser, on a simulator calibrated against real robots. Change the robot's shape and build your own arenas.">
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+               "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/" } }
+</script>
 <style>
 :root{--bg:#f4f4f1;--panel:#fff;--edge:#dcdcd6;--text:#1c1e23;--muted:#666b78;--accent:#2f6fdf;--accent-text:#fff;
   --good:#1f9d55;--bad:#d64535;--warn:#c98a00;--mat:#fbfbf8;--line:#1c1e23;--robot:#3a4150;--trail:#2f6fdf;--code:#f7f7f4}
@@ -83,6 +87,21 @@ dialog h2{font-size:16px;margin:0;padding:12px 14px 0}
 canvas.pv{width:100%;height:auto;aspect-ratio:4/3;display:block;border-radius:8px;background:var(--mat);border:1px solid var(--edge)}
 #aText{height:300px}
 #rExtra{height:70px}
+/* online challenge */
+.online{margin-top:14px;border-top:1px solid var(--edge);padding-top:10px}
+.online h3{font-size:14px;margin:0 0 6px}
+.online .pick{flex-wrap:wrap}
+.online .pick input{flex:1 1 140px;width:auto;min-width:120px}
+.online .pick input#olRoom{flex:0 0 92px;width:92px;min-width:0;text-transform:uppercase;letter-spacing:2px}
+.online .note.ok{color:var(--good)}
+.online .note.err{color:var(--bad)}
+.online tr.me td{font-weight:700}
+.online a{font-size:13px;align-self:center}
+/* 3D view */
+.vtabs{display:flex;gap:6px;align-items:center;margin-bottom:8px;flex-wrap:wrap}
+.vtabs .sp{flex:1}
+.vtabs button.on{background:var(--accent);color:var(--accent-text);border-color:var(--accent)}
+#view3d{width:100%;aspect-ratio:16/10;border-radius:8px;overflow:hidden;background:#dfe3e8}
 </style>
 </head>
 <body>
@@ -130,8 +149,16 @@ canvas.pv{width:100%;height:auto;aspect-ratio:4/3;display:block;border-radius:8p
   </section>
 
   <section class="card">
+    <div class="vtabs">
+      <button class="mini on" id="tab2d">2D</button><button class="mini" id="tab3d">3D</button>
+      <span class="sp"></span>
+      <span id="cam3d" hidden><button class="mini on" data-cam="chase" data-i18n="camChase">Chase</button>
+        <button class="mini" data-cam="top" data-i18n="camTop">Top</button>
+        <button class="mini" data-cam="orbit" data-i18n="camOrbit">Orbit</button></span>
+    </div>
     <div class="viewwrap">
       <canvas id="view" width="1280" height="800"></canvas>
+      <div id="view3d" hidden></div>
       <div class="hud" id="hud" hidden></div>
     </div>
     <div class="play">
@@ -141,6 +168,23 @@ canvas.pv{width:100%;height:auto;aspect-ratio:4/3;display:block;border-radius:8p
       <span class="t" id="tlabel">0.00 s</span>
     </div>
     <div class="result" id="result"></div>
+    <div class="online" id="online" hidden>
+      <h3 data-i18n="online">Online challenge</h3>
+      <div class="pick">
+        <input id="olRoom" maxlength="4" autocomplete="off" spellcheck="false">
+        <input id="olNick" maxlength="16" autocomplete="nickname">
+        <button class="sec" id="olJoin" data-i18n="join">Join</button>
+        <button class="sec" id="olCreate" data-i18n="createRoom">New room</button>
+      </div>
+      <div class="btns">
+        <button class="main" id="olSubmit" disabled data-i18n="submitRecord">Submit my record</button>
+        <button class="sec" id="olShare" data-i18n="shareLink">Share link</button>
+        <a id="olBoard" target="_blank" rel="noopener" hidden data-i18n="openBoard">Ranking board</a>
+      </div>
+      <div class="note" id="olInfo"></div>
+      <div class="note" id="olMsg"></div>
+      <div id="olRank"></div>
+    </div>
     <canvas id="chart" width="1280" height="300"></canvas>
     <div class="legend"><span><i style="background:#2f6fdf"></i><span data-i18n="lat"></span></span>
       <span><i style="background:#1f9d55"></i><span data-i18n="dl"></span></span>
@@ -229,5 +273,6 @@ canvas.pv{width:100%;height:auto;aspect-ratio:4/3;display:block;border-radius:8p
 <script src="i18n.js"></script>
 <script src="app.js"></script>
 <script src="editors.js"></script>
+<script src="online.js"></script>
 </body>
 </html>

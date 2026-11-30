@@ -23,6 +23,7 @@ MAX_SPAN_MM = 12000                      # … and fit in 12 m × 12 m …
 MAX_PIXELS = 25_000_000                  # … and its 1 mm raster (with the 150 mm margin) in about 25 m² (100 MB)
 LINE_WIDTH_MM = (5.0, 60.0)              # allowed line widths
 CMD_LAG_SPREAD_MS = 8.0                  # random worlds draw the command lag within the robot's own value ± this
+ELF_OBSTACLE = (2850.0, 100.0, 250.0)   # "elf_obst": 판정선 진행 2850mm(아래 긴 직선 가운데)에 길이 100 × 폭 250mm 상자 (규정: 최대 25×15×10cm)
 EDIT_KEYS = ["sensor_ports", "sensor_pos_mm", "sensor_white", "sensor_black", "motors", "wheel_diameter_mm",
              "axle_track_mm", "gear_ratio", "sensor_footprint_mm", "line_width_mm"]
 
@@ -64,6 +65,7 @@ def robot_fields(name):
     n = len(p["sensor_ports"])
     out["sensor_white"] = list(p["sensor_white"])[:n]
     out["sensor_black"] = list(p["sensor_black"])[:n]
+    out["body_mm"] = p.get("body_mm")       # 그릴 때만 씀: 실제 몸 크기 [바퀴축 앞, 뒤, 반 폭] (편집 칸은 없음)
     if not out["motors"]:
         out["motors"] = {p["left_motor_port"]: ["L", p["left_mount_sign"]],
                          p["right_motor_port"]: ["R", p["right_mount_sign"]]}
@@ -130,10 +132,25 @@ def arena(arena_json, line_width):
     line_width = _line_width(line_width)
     a = json.loads(arena_json)
     if isinstance(a, str):
-        return core.make_track(a, line_width)
+        return core.make_track("elf" if a == "elf_obst" else a, line_width)
     if "random" in a:
         return _spec_track(json.loads(random_spec(a["random"].get("level", "hard"), a["random"].get("seed", 1))), line_width)
     return _spec_track(a["spec"], line_width)
+
+
+def obstacles(arena_json, track):
+    # Boxes on the line [(centre x, centre y, half length, half width, angle)]: "elf_obst" = the Robotex LFE practice
+    # field with one obstacle on the long bottom straight; a custom arena may list "obstacles": [[s mm, length, width]]
+    a = json.loads(arena_json)
+    specs = [ELF_OBSTACLE] if a == "elf_obst" else (a.get("obstacles") or [] if isinstance(a, dict) else [])
+    boxes = []
+    for s_obs, depth, width in specs:
+        j = min(max(int(np.searchsorted(track.s, float(s_obs))), 0), len(track.path) - 2)
+        p0, p1 = track.path[j], track.path[min(j + 6, len(track.path) - 1)]
+        ang = math.atan2(p1[1] - p0[1], p1[0] - p0[0])
+        boxes.append((float(p0[0] + math.cos(ang) * float(depth) / 2), float(p0[1] + math.sin(ang) * float(depth) / 2),
+                      float(depth) / 2, float(width) / 2, float(ang)))
+    return boxes
 
 
 def track_image(arena_json, robot_json, mm_per_px=2):
@@ -148,7 +165,7 @@ def track_image(arena_json, robot_json, mm_per_px=2):
             "data": (small > 0.5).astype(np.uint8).tobytes(),
             "start": [float(v) for v in tk.path[0]], "end": [float(v) for v in tk.path[-1]],
             "heading": math.atan2(tk.path[1][1] - tk.path[0][1], tk.path[1][0] - tk.path[0][0]),
-            "length": tk.length}
+            "length": tk.length, "obstacles": [list(b) for b in obstacles(arena_json, tk)]}
 
 
 # ---------------------------------------------------------------- runs
@@ -180,7 +197,7 @@ def _world(params, base, k):
     import eval_lf3 as EV
     # Turning slip: the fitted geo2 profiles draw ±7 % around their own value (1.5 → 1.4–1.6, the 2× model's
     # 3.1 → 2.9–3.3); the other profiles keep the research sweeps' fixed range.
-    if base.startswith("spike_3s_geo2"):
+    if base.startswith("spike_3s_geo2") or base == "ev3_elf":     # ev3_elf: 실기 블랙박스로 맞춘 1.06 ± 7%
         w = float(params.get("w_eff_scale", 1.5))
         weff = [w * 1.4 / 1.5, w * 1.6 / 1.5]
     else:
@@ -203,10 +220,17 @@ def run_program(code, robot, arena_, offset=0.0, seed=0, lost=450.0, limit=60.0,
     sim = core.Sim(params, arena(arena_, params["line_width_mm"]), start_lateral_mm=offset,
                    time_limit_s=limit, seed=seed)
     sim.LOST_MM = lost
+    if getattr(sim.track, "alt_dist_map", None) is not None:
+        sim.ALT_MM = 100.0                # LFE 연습장: 갈림길의 먼 길(그려진 선 위)도 이탈이 아님
+        sim.COVER_JUDGE = True            #  … 규정대로 로봇 몸이 라인을 덮고 있으면 이탈이 아님
+    sim.obstacles = obstacles(arena_, sim.track)
+    if sim.obstacles:
+        sim.OBST_FREE_MM = 550.0          # 장애물을 돌아가는 동안은 라인에서 멀어져도 이탈이 아님
     core.SIM = sim
     if stream:
         _post({"type": "robot", "sensors": [list(map(float, s)) for s in params["sensor_pos_mm"]],
                "axle": float(params["axle_track_mm"]), "wheel": float(params["wheel_diameter_mm"]),
+               "body": [float(v) for v in params.get("body_mm") or []],
                "white": [float(v) for v in params["sensor_white"]], "black": [float(v) for v in params["sensor_black"]],
                "cols": 7 + len(params["sensor_ports"])})
     state = {"sent": 0, "next": 0.0}

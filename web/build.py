@@ -40,12 +40,15 @@ PROGRAMS = [
      "SPIKE · DriveBase follower (Pybricks docs style)", "SPIKE · DriveBase 라인 따라가기 (공식 문서 방식)", []),
     ("ev3_simple", "examples/ev3_simple_follower.py", "ev3_3s_geo", "main",
      "EV3 · simple follower (example)", "EV3 · 간단한 라인 따라가기 (예제)", []),
+    ("elf_best", "elf/elf_best.py", "ev3_elf", "elf",
+     "EV3 · Line Following Enhanced (obstacle, splits, gaps)", "EV3 · 라인 트레이싱 강화 (장애물·갈림길·끊긴 선)",
+     [("AUTO_STOP=True, BB_PRINT=True)", "AUTO_STOP=False, BB_PRINT=False)")]),
 ]
 
-PAGE_FILES = ("index.html", "i18n.js", "app.js", "editors.js", "worker.js")
+PAGE_FILES = ("index.html", "i18n.js", "app.js", "editors.js", "worker.js", "online.js", "board.html", "view3d.js")
 
 SIM_FILES = (["core.py", "eval_lf3.py", "sweep_lf3.py", "micropython.py", "umath.py", "urandom.py",
-              "robot_params.json", "viz/track_pts.json", "rl/__init__.py", "rl/tracks.py"]
+              "robot_params.json", "viz/track_pts.json", "viz/elf2026_practice.json", "rl/__init__.py", "rl/tracks.py"]
              + sorted(os.path.relpath(p, os.path.join(ROOT, "sim")) for p in glob.glob(os.path.join(ROOT, "sim", "profiles", "*.json")))
              + sorted(os.path.relpath(p, os.path.join(ROOT, "sim")) for p in glob.glob(os.path.join(ROOT, "sim", "pybricks", "**", "*.py"), recursive=True)))
 
@@ -94,6 +97,9 @@ def main():
 
     for name in PAGE_FILES:
         shutil.copy(os.path.join(HERE, name), os.path.join(args.out, name))
+    # robot meshes for the 3D view (web/tools/make_robot_mesh.py); test runs and screenshots stay out
+    shutil.copytree(os.path.join(HERE, "assets3d"), os.path.join(args.out, "assets3d"), dirs_exist_ok=True,
+                    ignore=shutil.ignore_patterns("screens", "sample_run*.json"))
     print("built %s: %d sim files, %d programs" % (args.out, len(bundle), len(progs)))
 
 

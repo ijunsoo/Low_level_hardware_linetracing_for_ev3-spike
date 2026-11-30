@@ -1,0 +1,23 @@
+[
+ {
+  "name": "track136",
+  "label": "SPIKE line robot, 24T:12T, wheel track 136 mm (docs/assembly)",
+  "file": "robot_track136.json",
+  "source": "docs/assembly/Spike_linebot_24T_12T_track136.ldr",
+  "wheel_track_mm": 136.14,
+  "wheel_diameter_mm": 81.6,
+  "sensor_x_mm": 164.0,
+  "triangles": 123593
+ },
+ {
+  "name": "wide",
+  "label": "SPIKE line robot, 24T:12T, wheel track 200 mm (Spike_linebot_24T_12T_ev3_3sens.io)",
+  "file": "robot_wide.json",
+  "source": "Spike_linebot_24T_12T_ev3_3sens.io",
+  "wheel_track_mm": 200.14,
+  "wheel_diameter_mm": 81.6,
+  "sensor_x_mm": 164.0,
+  "triangles": 123194,
+  "default": true
+ }
+]

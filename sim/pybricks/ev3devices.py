@@ -70,7 +70,7 @@ class UltrasonicSensor:
         self._port = port.name
 
     def distance(self, silent=False):
-        return 2550          # 장애물 없음
+        return core.SIM.us_distance(self._port)     # 장애물 모형 없음 → 2550, 읽는 시간만 (프로파일 us_read)
 
     def presence(self):
         return False
