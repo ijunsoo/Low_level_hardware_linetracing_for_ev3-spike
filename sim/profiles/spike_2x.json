@@ -1,0 +1,21 @@
+{
+ "_note": "SPIKE 2배 라인 로봇: 모터 24T → 바퀴 12T(바퀴가 모터의 2배), 바퀴 81.6 mm, 윤거 약 205 mm, EV3 컬러센서 3개가 바퀴축 170 mm 앞, 고정 앞바퀴. 센서 배선은 왼쪽부터 A · B · C. 빠른 모드(2D) 값 = spike_3s_geo2 에 2026-11-13 큰 트랙 영상(한 바퀴 16.4초)으로 맞춘 2배 값(기어 2.0, 모터·회전 시정수, 회전 손실 1.5 × 1.24, 구동 지연 32 + 8 ms; sim/tools/lf_bigrun.py 의 '2x'). 정밀 모드(3D) = sim/sim3d/data/spike_2x.json(조립도·사양) + spike_2x_fit.json(2026-10-31·11-14 실기 블랙박스 5판에 맞춘 값). \"sim3d\" 의 치수 = 3D 모형이 맞춰진 때의 이 프로파일 값: 로봇 편집에서 치수를 바꾸면 그 비율만큼 3D 모형도 바뀐다(무게는 그대로)",
+ "extends": "spike_3s_geo2",
+ "gear_ratio": 2.0,
+ "motor_tau_s": 0.115,
+ "motor_tau_dn_s": 0.115,
+ "yaw_tau_s": 0.057,
+ "w_eff_scale": 1.86,
+ "cmd_lag_ms": 40.0,
+ "sensor_ports": [
+  "A",
+  "C",
+  "B"
+ ],
+ "sim3d": {
+  "robot": "spike_2x",
+  "axle_track_mm": 205.0,
+  "wheel_diameter_mm": 80.0,
+  "gear_ratio": 2.0
+ }
+}

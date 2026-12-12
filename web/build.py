@@ -43,12 +43,25 @@ PROGRAMS = [
     ("elf_best", "elf/elf_best.py", "ev3_elf", "elf",
      "EV3 · Line Following Enhanced (obstacle, splits, gaps)", "EV3 · 라인 트레이싱 강화 (장애물·갈림길·끊긴 선)",
      [("AUTO_STOP=True, BB_PRINT=True)", "AUTO_STOP=False, BB_PRINT=False)")]),
+    # The 2× robot (profile spike_2x: sensors wired A · B · C from the left, and a 3D model fitted to real logs).
+    # The same file as spike_final with its own 2× line and the sensor ports of this robot.
+    ("spike_2x_final", "spike/spike_final.py", "spike_2x", "rightangle",
+     "SPIKE · competition program (2× gears) · precise mode (3D physics)", "SPIKE · 대회용 완성판 (기어 2배) · 정밀 모드 (3D 물리)",
+     [("RAW_MODE = True ", "RAW_MODE = False "), ("VALUE=[68, 12, 72, 12, 116, 12]", "VALUE=" + SIM_VALUE),
+      ("GEAR=1.5, POWER=100, KP=0.057, KP2=0.269, KG=217, ST_BANK=60, ST_BANK_STR=100, RA_YAW=294, BRK_MS=50, AUTO_STOP=True, BB_PRINT=True)",
+       "GEAR=2, POWER=100, KP=0.088, KP2=0.433, KG=209, ST_BANK=75, ST_BANK_STR=100, RA_YAW=300, BRK_MS=50, AUTO_STOP=False, BB_PRINT=False)"),
+      ("cL = dev(PUPDevice, Port.C)", "cL = dev(PUPDevice, Port.A)"), ("cR = dev(PUPDevice, Port.B)", "cR = dev(PUPDevice, Port.C)"),
+      ("cF = dev(PUPDevice, Port.A)", "cF = dev(PUPDevice, Port.B)")]),
 ]
+PRECISE = {"spike_2x_final"}        # menu programs the page starts in precise mode (the robot's 3D model, sim/sim3d)
 
 PAGE_FILES = ("index.html", "i18n.js", "app.js", "editors.js", "worker.js", "online.js", "board.html", "view3d.js")
 
 SIM_FILES = (["core.py", "eval_lf3.py", "sweep_lf3.py", "micropython.py", "umath.py", "urandom.py",
-              "robot_params.json", "viz/track_pts.json", "viz/elf2026_practice.json", "rl/__init__.py", "rl/tracks.py"]
+              "robot_params.json", "viz/track_pts.json", "viz/elf2026_practice.json", "rl/__init__.py", "rl/tracks.py",
+              # precise mode: the 3D robot model, its spec and the values fitted to real logs
+              "sim3d/__init__.py", "sim3d/engine.py", "sim3d/ranges.py", "sim3d/robot.py", "sim3d/sim.py",
+              "sim3d/data/spike_2x.json", "sim3d/data/spike_2x_fit.json"]
              + sorted(os.path.relpath(p, os.path.join(ROOT, "sim")) for p in glob.glob(os.path.join(ROOT, "sim", "profiles", "*.json")))
              + sorted(os.path.relpath(p, os.path.join(ROOT, "sim")) for p in glob.glob(os.path.join(ROOT, "sim", "pybricks", "**", "*.py"), recursive=True)))
 
@@ -89,7 +102,7 @@ def main():
                 raise SystemExit("%s: expected one %r to replace for the simulator" % (path, old))
             code = code.replace(old, new)
         progs.append({"id": pid, "file": path, "profile": profile, "track": track, "title": {"en": en, "ko": ko},
-                      "code": code})
+                      "code": code, "precise": pid in PRECISE})
     with open(os.path.join(args.out, "programs.json"), "w", encoding="utf-8") as f:
         json.dump(progs, f, ensure_ascii=False)
     with open(os.path.join(args.out, "version.json"), "w", encoding="utf-8") as f:

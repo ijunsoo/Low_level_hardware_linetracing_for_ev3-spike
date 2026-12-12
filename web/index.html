@@ -40,6 +40,9 @@ textarea{width:100%;height:340px;resize:vertical;padding:8px;border-radius:7px;b
 .row4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
 @media (max-width:480px){.row4{grid-template-columns:repeat(2,minmax(0,1fr))}}
 details summary{cursor:pointer;color:var(--muted);font-size:12px;margin-top:10px}
+label.chk{display:flex;gap:8px;align-items:center;font-size:13px;color:var(--text);margin:12px 0 0}
+label.chk input{width:auto;margin:0}
+label.chk.off{color:var(--muted)}
 .btns{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
 button.main{background:var(--accent);color:var(--accent-text);border:0;border-radius:8px;padding:8px 16px;font:600 14px inherit;cursor:pointer}
 button.sec{background:none;border:1px solid var(--edge);color:var(--text);border-radius:8px;padding:6px 11px;font:inherit;cursor:pointer}
@@ -138,6 +141,8 @@ canvas.pv{width:100%;height:auto;aspect-ratio:4/3;display:block;border-radius:8p
         <div><label for="limit" data-i18n="limit"></label><input id="limit" type="number" value="40" step="5"></div>
       </div>
     </details>
+    <label class="chk" id="preciseRow"><input type="checkbox" id="precise" disabled> <span data-i18n="precise">Precise mode (3D physics)</span></label>
+    <div class="note" id="preciseNote" style="margin-top:2px"></div>
     <div class="btns">
       <button class="main" id="run" disabled data-i18n="run">▶ Run</button>
       <button class="sec" id="eval" disabled data-i18n="eval">Test in 8 random worlds</button>

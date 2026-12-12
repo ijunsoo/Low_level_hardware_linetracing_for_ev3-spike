@@ -2,6 +2,9 @@
 #   python3 sim/tools/lf_bigrun.py 설정.json [결과.json]
 #   출발 눈금 2 m 앞에서 달려 들어와, 눈금 → 다음 눈금까지의 한 바퀴 시간을 잰다 (실기 영상 2배 완성판 16.4초 ↔ 시뮬 15.6초)
 #  설정 = {"worlds": N, "tracks": ["big"], "cases": [{"name", "kind": "stu"|"fin", "path", "subs": [[옛,새]], "robot": "167"|"2x", "over": {}, "fwd": 170}]}
+#  정밀 모드(3D 물리): 경우에 "precise": true 를 넣으면 프로파일 spike_2x 의 3D 모형으로 달린다 (MuJoCo 가 있는 파이썬으로 실행).
+#    월드 k = 실기 기록에 맞춘 값 묶음 k번 + 그날 조건(마찰·배터리)은 범위에서. "world": -1 이면 모든 판이 가장 잘 맞은 값 하나로.
+#    센서 잡음·늦음과 출발 위치는 빠른 모드의 월드 k 와 같다. 센서 배선이 C·B·A 인 파일이면 "over": {"sensor_ports": ["C", "B", "A"]}
 import sys, os, json, io, contextlib, math, multiprocessing as mp
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 SCR = ROOT
@@ -32,7 +35,8 @@ def make_track(name="main", line_width_mm=19.0):
     return _mk(name, line_width_mm)
 core.make_track = make_track
 
-class Sim2(core.Sim):
+class _Rec:
+    """4 ms 마다 (시각, 진행, 좌우 duty, 위치, 방향)을 남긴다."""
     def __init__(self, *a, **k):
         self.ps = []; self._nx = 0.0
         super().__init__(*a, **k)
@@ -43,6 +47,15 @@ class Sim2(core.Sim):
             if self.t >= self._nx:
                 self._nx += 0.004
                 self.ps.append((self.t, float(self.track.s[self._pi]), self._side_fwd('L'), self._side_fwd('R'), self.x, self.y, self.h))
+
+class Sim2(_Rec, core.Sim):
+    pass
+
+def sim3_class():
+    import sim3d
+    class Sim3(_Rec, sim3d.Sim3D):
+        pass
+    return sim3d, Sim3
 
 def fin_src(path, subs):
     s = open(os.path.join(ROOT, path), encoding="utf-8").read()
@@ -63,6 +76,8 @@ def one(job):
     wmul = c.get("wmul", wmul); lagadd = c.get("lagadd", lagadd)
     base = EV.base_profile("spike_3s_geo2", c.get("fwd", 170))
     base = dict(base, **over)
+    if c.get("precise"):
+        base = dict(core.load_profile("spike_2x"), **c.get("over", {}))
     if c["kind"] == "stu" and "sensor_ports" not in over:
         base = dict(base, sensor_ports=["A", "C", "B"])     # 학생용 SPIKE robot.py의 배선: 좌 A · 우 C · 가운데 B
     a = dict(noise=[0.3, 2.0], lag=[3, 8], cmdlag=[0, 35], imulag=[0, 20], weff=[1.4, 1.6], wob=[0.005, 0.035])
@@ -70,7 +85,12 @@ def one(job):
     p = dict(p, w_eff_scale=p["w_eff_scale"] * wmul, cmd_lag_ms=p.get("cmd_lag_ms", 0) + lagadd)
     p = dict(p, **c.get("force", {}))
     tr = core.make_track(track, p["line_width_mm"])
-    sim = Sim2(p, tr, start_lateral_mm=off, time_limit_s=limit, seed=k)
+    if c.get("precise"):
+        sim3d, Sim3 = sim3_class()
+        sim = Sim3(p, tr, world=dict(sim3d.robot_of(p).world(c.get("world", k)), **c.get("world_set", {})),
+                   start_lateral_mm=off, time_limit_s=limit, seed=k)
+    else:
+        sim = Sim2(p, tr, start_lateral_mm=off, time_limit_s=limit, seed=k)
     sim.LOST_MM = c.get("lost_mm", 450)
     core.SIM = sim
     LOSTREC = []

@@ -3,6 +3,8 @@
 #  BB / BBD 줄(정지 직전 2초) → 사람이 읽는 시간표 + 이벤트 요약
 #  시간: 완성판은 기록마다 앞 기록과의 실제 간격(ms)을 8번째 바이트에 적는다 (루프가 늦으면 4ms보다 길다).
 #        7바이트 기록(예전 파일)은 머리줄 간격(4ms)으로 본다
+#  12바이트 기록(dist/spike_final_2x_v6m_abc.py)은 좌우 모터 각도(°, 전진 +)가 더 있다: 표 끝에 '모터 좌 우' 열(첫 기록 = 0)
+#        같은 파일이 찍는 GYRO0 줄(출발 전 가만히 있을 때의 자이로)과 BAT 줄(배터리 전압)도 머리줄 옆에 보여 준다
 #
 #    python3 sim/bb_parse.py 붙여넣은로그.txt            # 전체 표
 #    python3 sim/bb_parse.py 로그.txt --events           # 상태가 바뀌는 순간만
@@ -24,15 +26,21 @@ HEX = set("0123456789abcdef")
 def parse(text):
     """BB 머리줄 + BBD 줄들. 여러 번 정지했으면 마지막 블록. 붙여넣다 줄이 접혀
     'BBD,' 없이 이어진 16진 조각도 앞 줄에 이어 붙인다."""
-    hdr, data, inside = None, "", False
+    hdr, data, inside, extra = None, "", False, {}
     for line in text.splitlines():
         line = line.strip()
-        if line.startswith("BB,"):
+        if line.startswith(("GYRO0,", "BAT,")):      # 그 판의 BB 줄보다 먼저 찍힌다
+            try:
+                extra[line.split(",")[0].lower()] = [int(x) for x in line.split(",")[1:]]
+            except ValueError:
+                pass
+            inside = False
+        elif line.startswith("BB,"):
             p = line.split(",")
             hdr = dict(ms=int(p[1]), n=int(p[2]), w=int(p[3]), value=[int(x) for x in p[4:10]],
                        newest_first=len(p) > 10 and p[10] == "new", edge=len(p) > 11 and p[11] == "edge",
-                       ml=len(p) > 12 and p[12] == "ml")
-            data, inside = "", True
+                       ml=len(p) > 12 and p[12] == "ml", **extra)
+            data, inside, extra = "", True, {}
         elif line.startswith("BBD,") and hdr:
             data += line[4:]
         elif inside and line and set(line.lower()) <= HEX:
@@ -67,6 +75,20 @@ def times(hdr, rows):
     return t
 
 
+def motor_angles(rows):
+    """12바이트 기록의 좌우 모터 각도(°, 첫 기록 = 0, 전진 +). 기록에는 각도의 아래 16비트만 있으므로
+    앞 기록과의 차이(±32767° 안)로 이어 붙인다."""
+    out, acc, prev = [], [0, 0], None
+    for r in rows:
+        cur = (r[8] | r[9] << 8, r[10] | r[11] << 8)
+        if prev is not None:
+            for i in (0, 1):
+                acc[i] += ((cur[i] - prev[i] + 32768) & 65535) - 32768
+        prev = cur
+        out.append((acc[0], acc[1]))
+    return out
+
+
 def decode(hdr, rows):
     wL, bL, wR, bR, wF, bF = hdr["value"]
     out = []
@@ -88,6 +110,9 @@ def decode(hdr, rows):
                         white=bool(f & 4), bank=bool(f & 8), side="R" if f & 16 else "L",
                         bdir="R" if f & 32 else "L", armed=bool(f & 64), corner=bool(f & 128),
                         yaw=(r[6] - 128) * 8))
+    if hdr["w"] >= 12 and not hdr.get("edge"):       # 모터 각도가 있는 기록
+        for d, (a, b) in zip(out, motor_angles(rows)):
+            d["mL"], d["mR"] = a, b
     return out
 
 
@@ -104,7 +129,8 @@ def fmt(d):
     st = "".join([("선" if d["online"] else "  "), ("앞" if d["ahead"] else "  "), ("흰" if d["white"] else "  "),
                   ("뱅" + d["bdir"] if d["bank"] else "   "), ("예" if d["armed"] else "  "), ("코" if d.get("corner") else "  ")])
     return "%6d  %3d %3d %3d | %3d%% %3d%% %3d%% | 조향 %+4d 파워 %3d | %s 기억%s | 요 %+5d" % (
-        d["t"], d["rL"], d["rR"], d["rF"], d["nL"], d["nR"], d["nF"], d["steer"], d["power"], st, d["side"], d["yaw"])
+        d["t"], d["rL"], d["rR"], d["rF"], d["nL"], d["nR"], d["nF"], d["steer"], d["power"], st, d["side"], d["yaw"]) + (
+        " | 모터 %+6d %+6d" % (d["mL"], d["mR"]) if "mL" in d else "")
 
 
 def events(rows):
@@ -137,6 +163,12 @@ def diagnose(rows):
     sat = [d for d in rows if abs(d["steer"]) >= 100]
     if sat:
         msgs.append("조향 포화(±100) %d개" % len(sat))
+    if rows and "mL" in rows[0] and rows[-1]["t"] > rows[0]["t"]:
+        sec = (rows[-1]["t"] - rows[0]["t"]) / 1000.0
+        a, b = rows[-1]["mL"] - rows[0]["mL"], rows[-1]["mR"] - rows[0]["mR"]
+        msgs.append("모터가 돈 각도: 좌 %+d° · 우 %+d° (평균 좌 %+.0f · 우 %+.0f °/s)" % (a, b, a / sec, b / sec))
+        if a == 0 or b == 0:
+            msgs.append("※ 한쪽 모터 각도가 전혀 안 변함 → 그 모터의 각도 센서나 케이블을 확인")
     return msgs
 
 
@@ -152,7 +184,16 @@ def main():
     span = rows[-1]["t"] - rows[0]["t"] if rows else 0
     print("블랙박스 %d개 · %dms 동안 (%s · VALUE %s)" % (len(rows), span, "실제 간격 기록" if hdr["w"] >= 8
                                                        else "%dms 간격으로 봄" % hdr["ms"], hdr["value"]))
-    print("     t  생값 좌 우 가 | 정규화 좌  우  가 | 조향·파워         | 상태          | 요레이트")
+    if len(hdr.get("gyro0", [])) >= 3:
+        g = hdr["gyro0"]
+        print("출발 전 가만히 있을 때의 자이로: 평균 %+.2f °/s (최소 %+.2f · 최대 %+.2f)%s" % (
+            g[0] / 100, g[1] / 100, g[2] / 100, " ※ 흔들림이 커서 믿기 어려움 (손이 닿아 있었을 수 있음)" if g[2] - g[1] > 300 else ""))
+    if len(hdr.get("bat", [])) >= 2:
+        b = hdr["bat"]
+        print("배터리 전압: 출발 전 %.2f V · 멈춘 직후 %.2f V" % (b[0] / 1000, b[1] / 1000) + (
+            " · 달리는 중 평균 %.2f V · 최저 %.2f V" % (b[2] / 1000, b[3] / 1000) if len(b) >= 4 and b[2] else ""))
+    print("     t  생값 좌 우 가 | 정규화 좌  우  가 | 조향·파워         | 상태          | 요레이트" + (
+        " | 모터 각도 좌·우 (°, 첫 기록 = 0, 전진 +)" if rows and "mL" in rows[0] else ""))
     for d in (events(rows) if args.events else rows):
         print(fmt(d))
     print("\n== 진단 ==")

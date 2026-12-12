@@ -114,6 +114,7 @@
     if (!room) { msg(tr("olNeedRoom"), "err"); return; }
     if (!nick()) { $("olNick").focus(); msg(tr("olNeedNick"), "err"); return; }
     if (busy || !runInputs || (!result && !worlds.length)) { msg(tr("olNeedResult"), "err"); return; }
+    if (runInputs.precise) { msg(tr("olNoPrecise"), "err"); return; }     // rooms compare runs of the normal (2D) mode
     if (!sameAsRoom(runInputs.arena, runInputs.robot)) { applyRoom(); msg(tr("olMismatch"), "err"); return; }
     const body = { nickname: nick(), arena: runInputs.arena, robot: runInputs.robot, program: $("prog").value, code: runInputs.code };
     if (result) {

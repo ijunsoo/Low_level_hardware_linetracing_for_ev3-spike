@@ -5,20 +5,21 @@ const $ = (id) => document.getElementById(id);
 const view = $("view"), vctx = view.getContext("2d");
 const chart = $("chart"), cctx = chart.getContext("2d");
 
-const PROFILE_MAIN = ["spike_3s_geo2", "spike_3s_geo2_15x", "spike_3s_geo2x", "ev3_3s_geo"];
+const PROFILE_MAIN = ["spike_3s_geo2", "spike_3s_geo2_15x", "spike_3s_geo2x", "spike_2x", "ev3_3s_geo"];
 const TRACK_ORDER = ["easy", "main", "hard", "rightangle", "photo@1.3", "photo", "mrc", "mrc_real", "elf", "elf_obst"];
 const LEVELS = ["easy", "medium", "hard"];
 const LIGHT = { RED: "#ff3b30", GREEN: "#34c759", YELLOW: "#ffcc00", ORANGE: "#ff9500", BLUE: "#0a84ff", VIOLET: "#af52de",
   MAGENTA: "#ff2d92", CYAN: "#32d2f0", WHITE: "#ffffff" };
 
 let worker = null, ready = false, busy = false, started = false;
-let programs = [], info = { profiles: [], tracks: [] };
+let programs = [], info = { profiles: [], tracks: [], precise: [] };   // precise: robots with a 3D model
 const fieldsCache = {};                 // built-in profile → editable fields (for drawing and the editor)
 const H = {};                           // hooks set by editors.js
 let trackImg = null, trackKey = "", pendingKey = "";
 let runGeom = null;                     // robot geometry of the current run
 let frames = new Float32Array(0), nRows = 0, cols = 10;
 let result = null, lights = [], worlds = [], evalBase = null;   // evalBase: the default world of ▶ Run
+let runWorld = null, busyStatus = "";   // precise mode: the world ▶ Run used; the status to show again once the physics is loaded
 let runInputs = null, version = {};     // what the shown results were run with, and the simulator's commit (export)
 let playT = 0, playing = false, lastTs = 0;
 let v3 = null, show3d = false, v3Loading = null;   // 3D view (view3d.js), loaded on first use
@@ -98,6 +99,17 @@ function fillSelects() {
 function arenaControls() {
   const rand = $("arenaSel").value.startsWith("rand:");
   $("aseed").hidden = !rand; $("dice").hidden = !rand;
+  preciseControls();
+}
+// Precise mode (3D physics) is offered for robots whose profile has a 3D model (also robots made from one)
+function preciseOK() { return (info.precise || []).includes(profileOf(robotJSON())); }
+function preciseControls() {
+  const ok = preciseOK(), box = $("precise");
+  if (!ok) box.checked = false;
+  box.disabled = !ok || busy || !ready;
+  $("preciseRow").classList.toggle("off", !ok);
+  $("preciseNote").textContent = ok ? (box.checked ? tr("preciseOn") : "")
+    : ((info.precise || []).length ? tr("preciseOff", { list: info.precise.map((p) => T[lang].profiles[p] || p).join(", ") }) : "");
 }
 
 // ---------------------------------------------------------------- worker
@@ -109,6 +121,7 @@ function setBusy(b) {
   $("stop").disabled = !b;
   for (const id of ["prog", "robotSel", "arenaSel", "aseed", "dice", "editRobot", "editArena"]) $(id).disabled = b;
   $("export").disabled = b || !runInputs || !(result || worlds.length);
+  preciseControls();
 }
 function startWorker() {
   ready = false;
@@ -129,7 +142,7 @@ function floats(u8) { return new Float32Array(u8.slice().buffer); }
 
 function onWorker(e) {
   const m = e.data;
-  if (m.type === "status") setStatus(tr(m.key));
+  if (m.type === "status") setStatus(m.key === "physicsReady" ? busyStatus : tr(m.key));
   else if (m.type === "ready") {
     info = m.info; ready = true; fillSelects(); setBusy(false); setStatus(tr("ready"));
     PROFILE_MAIN.forEach(requestFields);
@@ -159,7 +172,7 @@ function onWorker(e) {
   } else if (m.type === "console") {
     consoleLine(m.text);
   } else if (m.type === "result") {
-    result = m.result; lights = m.lights || [];
+    result = m.result; lights = m.lights || []; runWorld = m.precise ? m.world : null;
     if (m.error) consoleLine(m.error, "err");
     setBusy(false); setStatus(""); showResult();
   } else if (m.type === "world") {
@@ -186,13 +199,14 @@ function loadProgram(id, autorun) {
   $("code").value = p.code;
   $("robotSel").value = "p:" + p.profile;
   $("arenaSel").value = "t:" + p.track;
+  $("precise").checked = !!p.precise && preciseOK();
   arenaControls();
   settingsChanged();
   if (autorun) run();
 }
 function clearResults() {
   // The trail, result, chart, world tests and console belong to the settings they were run with
-  frames = new Float32Array(0); nRows = 0; result = null; lights = []; worlds = []; evalBase = null; runGeom = null;
+  frames = new Float32Array(0); nRows = 0; result = null; lights = []; worlds = []; evalBase = null; runGeom = null; runWorld = null;
   runInputs = null; $("export").disabled = true;
   playT = 0; playing = false;
   $("console").textContent = ""; $("result").innerHTML = ""; $("evalbox").innerHTML = "";
@@ -212,7 +226,8 @@ function requestTrack() {
 }
 
 $("prog").addEventListener("change", () => loadProgram($("prog").value, false));
-$("robotSel").addEventListener("change", settingsChanged);
+$("robotSel").addEventListener("change", () => { preciseControls(); settingsChanged(); });
+$("precise").addEventListener("change", () => { preciseControls(); clearResults(); });
 $("arenaSel").addEventListener("change", () => { arenaControls(); settingsChanged(); });
 $("aseed").addEventListener("change", settingsChanged);
 $("dice").addEventListener("click", () => { $("aseed").value = 1 + Math.floor(Math.random() * 99999); settingsChanged(); });
@@ -231,17 +246,18 @@ function resetRun() {
 }
 function opts() {
   return { code: $("code").value, robot: robotJSON(), arena: arenaJSON(),
-    offset: +$("offset").value || 0, seed: +$("seed").value || 0, lost: +$("lost").value || 450, limit: +$("limit").value || 40 };
+    offset: +$("offset").value || 0, seed: +$("seed").value || 0, lost: +$("lost").value || 450, limit: +$("limit").value || 40,
+    precise: $("precise").checked && preciseOK() };
 }
 function run() {
   if (!ready || busy) return;
-  requestTrack(); resetRun(); runInputs = opts(); setBusy(true); setStatus(tr("running"));
+  requestTrack(); resetRun(); runInputs = opts(); setBusy(true); busyStatus = tr("running"); setStatus(busyStatus);
   worker.postMessage(Object.assign({ type: "run" }, runInputs));
 }
 $("run").addEventListener("click", run);
 $("eval").addEventListener("click", () => {
   if (!ready || busy) return;
-  requestTrack(); resetRun(); runInputs = opts(); playing = false; setBusy(true); setStatus(tr("evaluating") + " 1/8");
+  requestTrack(); resetRun(); runInputs = opts(); playing = false; setBusy(true); busyStatus = tr("evaluating") + " 1/8"; setStatus(busyStatus);
   worker.postMessage(Object.assign({ type: "eval", worlds: 8 }, runInputs));
 });
 $("export").addEventListener("click", () => {
@@ -251,10 +267,11 @@ $("export").addEventListener("click", () => {
     simulator: "https://github.com/ijunsoo/Low_level_hardware_linetracing_for_ev3-spike",
     commit: version.commit || "unknown", exported: new Date().toISOString(),
     program: $("prog").value, code: o.code, robot: JSON.parse(o.robot), arena: JSON.parse(o.arena),
-    options: { offset: o.offset, seed: o.seed, lost: o.lost, limit: o.limit },
-    run: result ? { world: "default (the robot's own values)", result } : null,
-    worlds: worlds.length ? { generator: "web/runner.py _world(k)", default_world: evalBase,
-      list: worlds.map((w) => ({ k: w.k, cmd_lag_ms: w.world.cmd_lag_ms, battery: w.world.battery, result: w.result })) } : null,
+    options: { offset: o.offset, seed: o.seed, lost: o.lost, limit: o.limit, precise: !!o.precise },
+    run: result ? { world: runWorld ? Object.assign({ note: "precise mode: the best-fitting values of the robot's 3D model" }, runWorld)
+      : "default (the robot's own values)", result } : null,
+    worlds: worlds.length ? { generator: o.precise ? "web/runner.py _world(k) for the sensors and start + sim3d Robot.world(k) for the motion" : "web/runner.py _world(k)",
+      default_world: evalBase, list: worlds.map((w) => Object.assign({ k: w.k }, w.world, { result: w.result })) } : null,
   };
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 1)], { type: "application/json" }));
@@ -290,21 +307,37 @@ function showResult() {
   const txt = r.reason === "finish"
     ? tr("resultFinish", { t: (+r.time_s).toFixed(2), p, L: L.toFixed(1), lat: (+r.mean_lat_mm).toFixed(0) })
     : tr("resultOther", { t: (+r.time_s || 0).toFixed(2), p, L: L.toFixed(1) });
-  $("result").innerHTML = `<span class="badge ${esc(r.reason)}">${esc(reasonName(r.reason))}</span> <span>${esc(txt)}</span>`;
+  const w3 = runWorld ? " · " + tr("resultPrecise", { mu: runWorld.mu_tyre.toFixed(2), v: runWorld.battery_v.toFixed(2) }) : "";
+  $("result").innerHTML = `<span class="badge ${esc(r.reason)}">${esc(reasonName(r.reason))}</span> <span>${esc(txt + w3)}</span>`;
 }
 function renderEval() {
   if (!worlds.length) return;
   const fin = worlds.filter((w) => w.result.reason === "finish");
   const mean = fin.length ? fin.reduce((a, w) => a + w.result.time_s, 0) / fin.length : 0;
-  let h = `<p class="note">${esc(tr("evalHead"))}</p>`;
-  if (evalBase) h += `<p class="note">${esc(tr("evalBase", { lag: evalBase.cmd_lag_ms.toFixed(0), bat: Math.round(100 * evalBase.battery) }))}</p>`;
+  const p3 = evalBase && evalBase.range ? evalBase : null;        // precise mode: {base, sets, range}
+  let h = "";
+  if (p3) {
+    const g = p3.range, f = (v) => (+v).toFixed(2), b1 = (v) => (+v).toFixed(1);
+    h += `<p class="note">${esc(tr("evalHead3d", { sets: p3.sets, t0: f(g.mu_tyre[0]), t1: f(g.mu_tyre[1]), f0: f(g.mu_front[0]), f1: f(g.mu_front[1]),
+      b0: b1(g.battery_v[0]), b1: b1(g.battery_v[1]) }))}</p>`
+      + `<p class="note">${esc(tr("evalBase3d", { mu: f(p3.base.mu_tyre), mf: f(p3.base.mu_front), v: f(p3.base.battery_v) }))}</p>`;
+  } else {
+    h += `<p class="note">${esc(tr("evalHead"))}</p>`;
+    if (evalBase) h += `<p class="note">${esc(tr("evalBase", { lag: evalBase.cmd_lag_ms.toFixed(0), bat: Math.round(100 * evalBase.battery) }))}</p>`;
+  }
+  const ts = fin.map((w) => +w.result.time_s).sort((a, b) => a - b);
+  const mid = ts.length ? (ts[(ts.length - 1) >> 1] + ts[ts.length >> 1]) / 2 : 0;
   h += `<p><b>${esc(tr("finished", { n: fin.length, N: worlds.length }))}</b>`
-    + (fin.length ? ` · ${esc(tr("meanTime", { t: mean.toFixed(2) }))}` : "") + "</p>";
-  h += `<table><tr><th>${esc(tr("world"))}</th><th>${esc(tr("reason"))}</th><th>${esc(tr("time"))}</th><th>${esc(tr("cmdLag"))}</th><th>${esc(tr("battery"))}</th></tr>`;
+    + (fin.length ? ` · ${esc(p3 ? tr("timeRange", { a: ts[0].toFixed(2), b: ts[ts.length - 1].toFixed(2), m: mid.toFixed(2) }) : tr("meanTime", { t: mean.toFixed(2) }))}` : "") + "</p>";
+  h += `<table><tr><th>${esc(tr("world"))}</th><th>${esc(tr("reason"))}</th><th>${esc(tr("time"))}</th>`
+    + (p3 ? `<th>${esc(tr("tyre"))}</th><th>${esc(tr("frontMu"))}</th><th>${esc(tr("batteryV"))}</th></tr>`
+      : `<th>${esc(tr("cmdLag"))}</th><th>${esc(tr("battery"))}</th></tr>`);
   for (const w of worlds) {
     const r = w.result, x = w.world;
     h += `<tr><td class="n">${w.k + 1}</td><td><span class="badge ${esc(r.reason)}">${esc(reasonName(r.reason))}</span></td><td class="n">${(+r.time_s || 0).toFixed(2)} s</td>`
-      + `<td class="n">${x.cmd_lag_ms != null ? (+x.cmd_lag_ms).toFixed(0) + " ms" : ""}</td><td class="n">${x.battery != null ? Math.round(100 * x.battery) + "%" : ""}</td></tr>`;
+      + (p3 ? `<td class="n">${x.mu_tyre != null ? (+x.mu_tyre).toFixed(2) : ""}</td><td class="n">${x.mu_front != null ? (+x.mu_front).toFixed(2) : ""}</td>`
+        + `<td class="n">${x.battery_v != null ? (+x.battery_v).toFixed(2) + " V" : ""}</td></tr>`
+        : `<td class="n">${x.cmd_lag_ms != null ? (+x.cmd_lag_ms).toFixed(0) + " ms" : ""}</td><td class="n">${x.battery != null ? Math.round(100 * x.battery) + "%" : ""}</td></tr>`);
   }
   $("evalbox").innerHTML = h + "</table>";
 }

@@ -7,6 +7,9 @@
 #   arena  "main"                                a built-in track
 #          {"random": {"level": "hard", "seed": 7}}                       a random competition-rule arena
 #          {"spec": {"segs": [["S", 500], ["A", 150, 90], ["T", -90]], "extras": [[[x, y], [x, y]]]}}
+#
+# precise=True runs the robot's motion on its 3D model (sim/sim3d, MuJoCo) instead of the flat 2D model; only for
+# robots whose profile has a "sim3d" entry. In the page MuJoCo is the WebAssembly build loaded by web/worker.js.
 import json
 import math
 import sys
@@ -38,7 +41,9 @@ def _post(msg):
 
 
 def info():
-    return {"profiles": core.list_profiles(), "tracks": core.track_names()}
+    profiles = core.list_profiles()
+    return {"profiles": profiles, "tracks": core.track_names(),
+            "precise": [n for n in profiles if core.load_profile(n).get("sim3d")]}     # robots with a 3D model
 
 
 # ---------------------------------------------------------------- robots
@@ -212,13 +217,37 @@ def _world_info(params):
     return {"cmd_lag_ms": float(params.get("cmd_lag_ms") or 0.0), "battery": float(params.get("battery_scale", 1.0))}
 
 
-def run_program(code, robot, arena_, offset=0.0, seed=0, lost=450.0, limit=60.0, world=-1, stream=True):
+def _world3d_info(w):
+    return {"mu_tyre": float(w["mu_tyre"]), "mu_front": float(w["mu_front"]), "battery_v": float(w["battery_v"])}
+
+
+def precise_info(robot):
+    # What the page shows about precise mode for this robot: the default world of ▶ Run and the range the
+    # world test draws that day's conditions from
+    import sim3d
+    rb = sim3d.robot_of(robot_params(robot))
+    return {"base": _world3d_info(rb.default_world()), "sets": len(rb.worlds()),
+            "range": {k: [float(a), float(b)] for k, (a, b) in rb.day_range().items()}}
+
+
+def run_program(code, robot, arena_, offset=0.0, seed=0, lost=450.0, limit=60.0, world=-1, stream=True, precise=False):
     params = robot_params(robot)
+    if precise and not params.get("sim3d"):
+        raise ValueError("this robot has no 3D model for precise mode")
     if world >= 0:
+        # precise mode: the sensor noise and lag and the start offset still come from here; the motion values
+        # (command delay, battery, friction, …) come from the 3D model's own world k
         params, offset = _world(params, _base_name(json.loads(robot)), world)
         seed = world
-    sim = core.Sim(params, arena(arena_, params["line_width_mm"]), start_lateral_mm=offset,
-                   time_limit_s=limit, seed=seed)
+    track = arena(arena_, params["line_width_mm"])
+    if precise:
+        import sim3d
+        w3 = sim3d.robot_of(params).world(world)
+        sim = sim3d.Sim3D(params, track, world=w3, start_lateral_mm=offset, time_limit_s=limit, seed=seed)
+        winfo = _world3d_info(sim.world)
+    else:
+        sim = core.Sim(params, track, start_lateral_mm=offset, time_limit_s=limit, seed=seed)
+        winfo = _world_info(params)
     sim.LOST_MM = lost
     if getattr(sim.track, "alt_dist_map", None) is not None:
         sim.ALT_MM = 100.0                # LFE 연습장: 갈림길의 먼 길(그려진 선 위)도 이탈이 아님
@@ -265,24 +294,27 @@ def run_program(code, robot, arena_, offset=0.0, seed=0, lost=450.0, limit=60.0,
         error = "\n".join([tb[0]] + tb[start:][-14:])     # from the program's own frame on (hide the runner)
     finally:
         sys.stdout = old_out
+        if precise:
+            sim.close()                   # frees the physics model (the browser build does not free it by itself)
     if console.buf:
         console.write("\n")
     r = dict(sim.result or {"reason": "error" if error else "none", "time_s": round(sim.t, 3)})
     if stream:
         flush()
         lights = [[float(t), str(v)] for t, kind, v in sim.events if kind == "light"]
-        _post({"type": "result", "result": r, "error": error, "lights": lights})
+        _post({"type": "result", "result": r, "error": error, "lights": lights, "world": winfo, "precise": bool(precise)})
         return None
     step = max(1, int(round(0.02 / 0.005)))
     trail = np.asarray([(row[1], row[2]) for row in sim.trace[::step]], dtype=np.float32).ravel().tobytes()
-    return {"result": r, "error": error, "trail": trail, "world": _world_info(params)}
+    return {"result": r, "error": error, "trail": trail, "world": winfo}
 
 
-def evaluate(code, robot, arena_, worlds=8, lost=450.0, limit=60.0):
+def evaluate(code, robot, arena_, worlds=8, lost=450.0, limit=60.0, precise=False):
     # Robustness check, like evaluating an RL policy: the same program in `worlds` randomized worlds
-    base = _world_info(robot_params(robot))          # the default world of ▶ Run, shown for comparison
+    # the default world of ▶ Run, shown for comparison (precise mode: also the range of that day's conditions)
+    base = precise_info(robot) if precise else _world_info(robot_params(robot))
     for k in range(worlds):
-        out = run_program(code, robot, arena_, lost=lost, limit=limit, world=k, stream=False)
+        out = run_program(code, robot, arena_, lost=lost, limit=limit, world=k, stream=False, precise=precise)
         _post({"type": "world", "k": k, "result": out["result"], "error": out["error"], "trail": out["trail"],
                "world": out["world"], "base": base})
         if out["error"]:

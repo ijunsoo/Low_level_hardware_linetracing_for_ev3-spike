@@ -8,17 +8,19 @@ def parse(path):
     for ln in open(path, encoding="utf-8"):
         ln = ln.strip()
         if ln.startswith("출발 준비"):          # 판마다 한 번 찍히는 줄 (SPIKE·EV3 공통)
-            cur = {"msgs": [], "recs": [], "hdr": None}
+            cur = {"msgs": [], "recs": [], "hdr": None, "w": 8}
             runs.append(cur)
         if cur is None:
             continue
         if ln.startswith("BB,"):
             p = ln.split(",")
             cur["hdr"] = [int(x) for x in p[4:10]]
+            cur["w"] = int(p[3])                 # 기록 한 줄의 바이트 수 (8, 모터 각도가 있는 파일은 12)
         elif ln.startswith("BBD,"):
             h = ln[4:]
-            for i in range(0, len(h) - 15, 16):
-                cur["recs"].append(bytes.fromhex(h[i:i + 16]))
+            n = 2 * cur.get("w", 8)
+            for i in range(0, len(h) - n + 1, n):
+                cur["recs"].append(bytes.fromhex(h[i:i + n]))
         elif ln and not ln.startswith(("요축", "[", "]")):
             cur["msgs"].append(ln)
     for r in runs:

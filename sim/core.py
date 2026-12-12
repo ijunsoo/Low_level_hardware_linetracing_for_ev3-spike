@@ -975,6 +975,12 @@ class Sim:
 
     def advance(self, dt):
         self._noadv = 0
+        self._move(dt)
+        self._observe(dt)
+
+    def _move(self, dt):
+        # 로봇의 운동: 모터 명령 → 바퀴 속도 → 자세. 시뮬 시각도 여기서 흐른다.
+        #   (정밀 모드 sim3d.Sim3D 는 이 부분만 MuJoCo 3D 모형으로 바꾸고 나머지는 그대로 쓴다)
         while self._cmdq and self._cmdq[0][0] <= self.t:      # 지연 만료된 모터 명령 적용
             _, pt, d, m = self._cmdq.popleft()
             self._mphys[pt] = d
@@ -1063,6 +1069,8 @@ class Sim:
         self.ang_r += self.wr * dt
         self.t += dt
 
+    def _observe(self, dt):
+        # 움직인 뒤: 속도 추정 · 자이로 · 센서 갱신 · 주행 기록 · 시간 제한
         est_tau = self.p.get("speed_est_tau_s", 0.0)
         if est_tau > 0:
             a = math.exp(-dt / est_tau)
